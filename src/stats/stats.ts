@@ -2,7 +2,7 @@
 // stats.test.ts.
 
 import { dayKey } from '../lib/format'
-import type { Session } from '../lib/types'
+import type { Session, Stamped, YearlyGoal } from '../lib/types'
 
 export interface DayTotal {
   /** Active reading minutes that day. */
@@ -63,6 +63,23 @@ export function longestStreak(totals: Map<string, DayTotal>, year: number, until
     best = Math.max(best, run)
   }
   return best
+}
+
+/** The years with reading days, and the current one, newest first. */
+export function yearsRead(totals: Map<string, DayTotal>, today: Date): number[] {
+  const years = new Set([today.getFullYear()])
+  for (const [key, total] of totals) {
+    if (total.minutes >= STREAK_MINUTES) years.add(Number(key.slice(0, 4)))
+  }
+  return [...years].sort((a, b) => b - a)
+}
+
+/** The goal `year` ended with: goals carry over until they're changed. */
+export function goalInYear(
+  history: readonly Stamped<YearlyGoal>[],
+  year: number,
+): YearlyGoal | undefined {
+  return history.findLast((g) => new Date(g.updatedAt).getFullYear() <= year)?.value
 }
 
 export function inYear(sessions: readonly Session[], year: number): Session[] {

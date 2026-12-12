@@ -5,6 +5,7 @@
 //! - annotations and shelves: the union by id; the newest version of each wins; deletions are
 //!   tombstones, so they win over older versions too
 //! - sessions: concatenated, deduplicated by id
+//! - yearly goals: the newest wins; all of them together make the history
 //!
 //! Ties are broken by comparing content, so every device converges on the same result no matter
 //! in which order the files are read.
@@ -75,10 +76,18 @@ pub fn merge_profiles(profiles: impl IntoIterator<Item = Profile>) -> Profile {
     for profile in profiles {
         merged.daily_minutes =
             newest_stamped(merged.daily_minutes, profile.daily_minutes, Ord::cmp);
+        merged.goal_history.extend(profile.goal_history);
+        merged.goal_history.extend(profile.yearly_goal.clone());
         merged.yearly_goal = newest_stamped(merged.yearly_goal, profile.yearly_goal, |a, b| {
             a.unit.cmp(&b.unit).then(a.target.cmp(&b.target))
         });
     }
+    merged.goal_history.sort_by(|a, b| {
+        a.updated_at
+            .cmp(&b.updated_at)
+            .then_with(|| content_cmp(a, b))
+    });
+    merged.goal_history.dedup();
     merged
 }
 
@@ -360,6 +369,8 @@ mod tests {
         let merged = merge_profiles([a, b]);
         assert_eq!(merged.daily_minutes.unwrap().value, 30);
         assert_eq!(merged.yearly_goal.unwrap().value.unit, "minutes");
+        let targets: Vec<u32> = merged.goal_history.iter().map(|g| g.value.target).collect();
+        assert_eq!(targets, [24, 6000]);
     }
 
     #[test]

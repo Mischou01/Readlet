@@ -133,6 +133,7 @@ Non-goals:
   - progress: the newest `updatedAt` wins
   - highlights, notes, bookmarks and shelves: the union by id; the newest version of each wins; deletions are kept as tombstones
   - sessions: concatenated
+  - goals: the newest wins; replaced yearly goals are kept in `goalHistory`
 - A highlight is stored as an EPUB CFI (from foliate-js) plus its text. If a book is replaced by a
   new edition, the text lets Readlet try to re-anchor it (best effort).
 - Per-device UI settings (theme, fonts) live in the app config dir, not in the book folder.
@@ -285,6 +286,7 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 - Daily minutes, streak, words per minute and time per book
 - A yearly goal, in books or minutes
 - The pebble calendar
+- Looking back at earlier years, each against the goal it had (D27)
 
 **Highlights hub (extra):**
 - Every highlight from every book in one place
@@ -356,6 +358,7 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D24 | Zoom only for page-based books; reflowable books have text size. Zoom is a factor of the fit-page size, applied through foliate's `zoom` attribute on `<foliate-fxl>`, and kept per open book (not saved) | User, 2026-10-24 |
 | D25 | The view lock is offered only while zoomed in: it stops sideways panning and pinching, and keeps the column across page turns | User, 2026-10-24 |
 | D26 | Android keeps the screen on while reading (`FLAG_KEEP_SCREEN_ON`) until a set time after the last page turn or tap: System, 5, 10 (default) or 30 minutes. Volume keys turn pages when the setting is on, except while reading aloud, when they set the volume | User, 2026-10-24 |
+| D27 | Stats can show any year with reading. The year picker is the line above the headline, and appears once there are two years to choose from. A past year keeps the yearly goal it ended with (goals carry over until changed), shows its longest streak instead of the current one, and leaves out “This week” | User, 2026-12-12 |
 
 ## 10. Open questions
 

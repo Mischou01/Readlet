@@ -1,12 +1,13 @@
-import { SlidersVertical } from 'lucide-react'
+import { ChevronDown, SlidersVertical } from 'lucide-react'
 import { useMemo, useState, type CSSProperties } from 'react'
 import { AppHeader } from '../components/AppHeader'
 import { AuraField } from '../components/AuraField'
 import { IconButton } from '../components/Button'
 import { Cover } from '../components/Cover'
+import { MenuButton } from '../components/Menu'
 import { dayKey, formatMinutes, pluralize } from '../lib/format'
 import { useElementWidth, useToday } from '../lib/hooks'
-import type { YearlyGoal } from '../lib/types'
+import type { Session, YearlyGoal } from '../lib/types'
 import type { LibraryBook } from '../library/model'
 import { useApp } from '../state/app'
 import { useAllBooks } from '../state/library'
@@ -26,6 +27,7 @@ import {
   weekDays,
   wordsPerMinute,
   yearCalendar,
+  yearsRead,
   type BookShare,
   type CalendarDay,
   type DayTotal,
@@ -68,9 +70,17 @@ function hoursPhrase(minutes: number): string {
   return pluralize(Math.round(minutes / 60), 'hour')
 }
 
-function headline(minutes: number, goal: YearlyGoal, finished: number): string {
+/** `pastYear` is null for the current year, here and below. */
+function headline(
+  minutes: number,
+  goal: YearlyGoal,
+  finished: number,
+  pastYear: number | null,
+): string {
   if (minutes < 1 && finished === 0) return 'Your reading year starts with the next page.'
-  const time = `You’ve read for ${hoursPhrase(minutes)} this year`
+  const time = pastYear
+    ? `You read for ${hoursPhrase(minutes)} in ${pastYear}`
+    : `You’ve read for ${hoursPhrase(minutes)} this year`
   if (goal.unit === 'books') {
     return `${time} and finished ${finished} of the ${pluralize(goal.target, 'book')} you set out to read.`
   }
@@ -82,12 +92,13 @@ export function StatsView() {
   const sessions = useStats((s) => s.sessions)
   const loaded = useStats((s) => s.loaded)
   const dailyGoal = useDailyGoal()
-  const yearlyGoal = useYearlyGoal()
   const books = useAllBooks()
   const scheme = useColorScheme()
   const setSettingsOpen = useApp((s) => s.setSettingsOpen)
   const today = useToday()
-  const year = today.getFullYear()
+  const [pastYear, setPastYear] = useState<number | null>(null)
+  const year = pastYear ?? today.getFullYear()
+  const yearlyGoal = useYearlyGoal(pastYear ?? undefined)
   const [goalOpen, setGoalOpen] = useState(false)
 
   const byFingerprint = useMemo(
@@ -100,6 +111,7 @@ export function StatsView() {
     const totals = dayTotals(sessions)
     return {
       totals,
+      years: yearsRead(totals, today),
       minutes: totalMinutes(thisYear),
       streak: currentStreak(totals, today),
       longest: longestStreak(totals, year, today),
@@ -109,6 +121,8 @@ export function StatsView() {
       days: readingDays(totals, year),
       favourite: favouriteTimeOfDay(thisYear),
       shares: topBooks(thisYear, NAMED_BOOKS),
+      latestBook: thisYear.reduce<Session | null>((a, b) => (a && a.end >= b.end ? a : b), null)
+        ?.book,
       calendar: yearCalendar(totals, year, today),
     }
   }, [sessions, year, today])
@@ -118,13 +132,12 @@ export function StatsView() {
 
   /** The book the calendar highlights; defaults to the one read most recently. */
   const [picked, setPicked] = useState<string | 'all' | null>(null)
-  const recent = useMemo(() => {
-    const latest = [...sessions].sort((a, b) => b.end - a.end)[0]
-    return latest && stats.shares.some((s) => s.book === latest.book) ? latest.book : 'all'
-  }, [sessions, stats.shares])
+  const recent = stats.shares.find((s) => s.book === stats.latestBook)?.book ?? 'all'
   const focus = picked ?? recent
   const focusBook = focus === 'all' ? null : (byFingerprint.get(focus) ?? null)
   useAuraFor(focusBook?.entry.palette)
+
+  const streak = pastYear ? stats.longest : stats.streak
 
   const goalValue = yearlyGoal.unit === 'books' ? finished : stats.minutes
   const goalLabel =
@@ -145,17 +158,37 @@ export function StatsView() {
       <main className={styles.main}>
         <section aria-label="Summary" className={styles.summary}>
           <div className={styles.summaryText}>
-            <p className={styles.eyebrow}>{year} so far</p>
+            {stats.years.length > 1 ? (
+              <MenuButton
+                label="Choose a year"
+                title="Choose a year"
+                className={styles.yearButton}
+                items={stats.years.map((y) => ({
+                  id: String(y),
+                  label: String(y),
+                  checked: y === year,
+                  onSelect: () => {
+                    setPastYear(y === today.getFullYear() ? null : y)
+                    setPicked(null)
+                  },
+                }))}
+              >
+                {pastYear ?? `${year} so far`}
+                <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
+              </MenuButton>
+            ) : (
+              <p className={styles.eyebrow}>{year} so far</p>
+            )}
             <h1 className={styles.headline}>
-              {loaded ? headline(stats.minutes, yearlyGoal, finished) : ' '}
+              {loaded ? headline(stats.minutes, yearlyGoal, finished, pastYear) : ' '}
             </h1>
             <div className={styles.figures}>
               <div>
                 <div className={styles.pebbleRow} aria-hidden="true">
-                  {stats.streak === 0 ? (
+                  {streak === 0 ? (
                     <span className={styles.pebble} data-off="" />
                   ) : (
-                    Array.from({ length: Math.min(stats.streak, 14) }, (_, i) => (
+                    Array.from({ length: Math.min(streak, 14) }, (_, i) => (
                       <span
                         key={i}
                         className={styles.pebble}
@@ -165,14 +198,16 @@ export function StatsView() {
                   )}
                 </div>
                 <div className={styles.figureLabel}>
-                  {stats.streak > 0 ? `${stats.streak}-day streak` : 'No streak right now'}
+                  {streak > 0 ? `${streak}-day streak` : 'No streak right now'}
                 </div>
-                <div className={styles.figureHint}>{streakHint(stats.streak, stats.longest)}</div>
+                <div className={styles.figureHint}>
+                  {pastYear ? `Your longest in ${pastYear}` : streakHint(streak, stats.longest)}
+                </div>
               </div>
               <Figure
                 value={stats.wpm ?? '–'}
                 label="Words a minute"
-                hint={wpmHint(stats.wpm, stats.wpmLastYear)}
+                hint={wpmHint(stats.wpm, stats.wpmLastYear, pastYear)}
               />
               <Figure
                 value={stats.average ?? '–'}
@@ -192,11 +227,12 @@ export function StatsView() {
             target={yearlyGoal.target}
             label={goalLabel}
             display={yearlyGoal.unit === 'books' ? String(finished) : formatHours(stats.minutes)}
-            onChange={() => setGoalOpen(true)}
+            onChange={pastYear ? undefined : () => setGoalOpen(true)}
           />
         </section>
 
         <YearSection
+          key={year}
           year={year}
           stats={stats}
           focus={focus}
@@ -206,8 +242,13 @@ export function StatsView() {
         />
 
         <div className={styles.columns}>
-          <WeekSection totals={stats.totals} today={today} goal={dailyGoal} />
-          <BooksSection shares={stats.shares} books={byFingerprint} scheme={scheme} />
+          {!pastYear && <WeekSection totals={stats.totals} today={today} goal={dailyGoal} />}
+          <BooksSection
+            shares={stats.shares}
+            books={byFingerprint}
+            scheme={scheme}
+            pastYear={pastYear}
+          />
         </div>
       </main>
       {goalOpen && <GoalDialog onClose={() => setGoalOpen(false)} />}
@@ -226,10 +267,12 @@ function streakHint(streak: number, longest: number): string {
   return 'Read a little every day to start one'
 }
 
-function wpmHint(wpm: number | null, lastYear: number | null): string {
-  if (wpm == null) return 'Shown after a few sessions'
-  if (lastYear == null || Math.abs(wpm - lastYear) < 3) return 'Your pace this year'
-  return `${wpm > lastYear ? 'Up' : 'Down'} from ${lastYear} last year`
+function wpmHint(wpm: number | null, before: number | null, pastYear: number | null): string {
+  if (wpm == null) return pastYear ? 'Too little reading to tell' : 'Shown after a few sessions'
+  if (before == null || Math.abs(wpm - before) < 3) {
+    return pastYear ? `Your pace in ${pastYear}` : 'Your pace this year'
+  }
+  return `${wpm > before ? 'Up' : 'Down'} from ${before} ${pastYear ? `in ${pastYear - 1}` : 'last year'}`
 }
 
 function Figure({ value, label, hint }: { value: number | string; label: string; hint: string }) {
@@ -253,7 +296,7 @@ function GoalRing({
   target: number
   label: string
   display: string
-  onChange: () => void
+  onChange?: () => void
 }) {
   const r = 94
   const circumference = 2 * Math.PI * r
@@ -286,9 +329,11 @@ function GoalRing({
       <div className={styles.ringText}>
         <span className={styles.ringValue}>{display}</span>
         <span className={styles.ringLabel}>{label}</span>
-        <button type="button" className={styles.ringButton} onClick={onChange}>
-          Change goal
-        </button>
+        {onChange && (
+          <button type="button" className={styles.ringButton} onClick={onChange}>
+            Change goal
+          </button>
+        )}
       </div>
     </div>
   )
@@ -535,10 +580,12 @@ function BooksSection({
   shares,
   books,
   scheme,
+  pastYear,
 }: {
   shares: BookShare[]
   books: Map<string, LibraryBook>
   scheme: ColorScheme
+  pastYear: number | null
 }) {
   const max = Math.max(1, ...shares.map((s) => s.minutes))
   return (
@@ -546,7 +593,9 @@ function BooksSection({
       <h2 id="books-heading" className={styles.sectionTitle}>
         Time with each book
       </h2>
-      <p className={styles.sectionHint}>This year, as a share of your reading time</p>
+      <p className={styles.sectionHint}>
+        {pastYear ? `In ${pastYear}` : 'This year'}, as a share of your reading time
+      </p>
       {shares.length === 0 ? (
         <p className={styles.nothing}>Books you read this year will show up here.</p>
       ) : (

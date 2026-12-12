@@ -139,6 +139,10 @@ pub struct YearlyGoal {
 pub struct Profile {
     pub daily_minutes: Option<Stamped<u32>>,
     pub yearly_goal: Option<Stamped<YearlyGoal>>,
+    /// On disk, the goals this device has replaced; merged, every goal set so far, oldest first.
+    /// Past years are shown against the goal they had.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub goal_history: Vec<Stamped<YearlyGoal>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

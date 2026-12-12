@@ -164,6 +164,8 @@ export interface YearlyGoal {
 export interface Profile {
   dailyMinutes: Stamped<number> | null
   yearlyGoal: Stamped<YearlyGoal> | null
+  /** Every yearly goal set so far, oldest first. Absent until one has been set. */
+  goalHistory?: Stamped<YearlyGoal>[]
 }
 
 export interface Shelf {

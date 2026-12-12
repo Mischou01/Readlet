@@ -824,10 +824,11 @@ pub async fn set_yearly_goal(app: AppHandle, goal: YearlyGoal) -> Result<Profile
         let store = &state.library()?.store;
         let previous = store.profile().yearly_goal.map(|g| g.updated_at);
         store.update_profile(|p| {
-            p.yearly_goal = Some(Stamped {
+            let replaced = p.yearly_goal.replace(Stamped {
                 value: goal,
                 updated_at: stamp_after(previous),
-            })
+            });
+            p.goal_history.extend(replaced);
         })
     })
     .await

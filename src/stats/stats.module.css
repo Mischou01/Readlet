@@ -38,6 +38,26 @@
   color: var(--haze);
 }
 
+/* The eyebrow as a menu: taller to tap, with margins that keep the headline where it was. */
+.yearButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  margin: -11px 0 2px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--haze);
+}
+
+.yearButton:hover,
+.yearButton[aria-expanded='true'] {
+  color: var(--ink);
+}
+
 .headline {
   font-family: var(--font-reading);
   font-size: clamp(30px, 3vw, 40px);
@@ -419,8 +439,9 @@
 
 .bookTime {
   flex: none;
-  width: 72px;
+  width: 92px;
   text-align: right;
+  white-space: nowrap;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--haze);

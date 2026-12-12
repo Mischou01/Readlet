@@ -5,6 +5,7 @@ import {
   currentStreak,
   dayTotals,
   favouriteTimeOfDay,
+  goalInYear,
   longestStreak,
   mainBookOf,
   readingDays,
@@ -12,6 +13,7 @@ import {
   weekDays,
   wordsPerMinute,
   yearCalendar,
+  yearsRead,
 } from './stats'
 
 const at = (month: number, day: number, hour = 20) => new Date(2026, month, day, hour)
@@ -99,6 +101,29 @@ describe('yearCalendar', () => {
     expect(today?.key).toBe('2026-10-22')
     expect(today?.minutes).toBe(12)
     expect(days.find((d) => d?.key === '2026-10-23')?.future).toBe(true)
+  })
+})
+
+describe('looking back', () => {
+  it('lists the years with reading days and the current one, newest first', () => {
+    const totals = dayTotals([
+      session(new Date(2023, 4, 1), 20),
+      session(new Date(2024, 4, 1), 0.5),
+      session(new Date(2025, 11, 31, 23, 50), 5),
+    ])
+    expect(yearsRead(totals, at(9, 22, 0))).toEqual([2026, 2025, 2023])
+  })
+
+  it('keeps the goal a year ended with', () => {
+    const goal = (year: number, month: number, target: number) => ({
+      value: { unit: 'books' as const, target },
+      updatedAt: new Date(year, month, 1).getTime(),
+    })
+    const history = [goal(2024, 0, 12), goal(2024, 6, 20), goal(2026, 0, 30)]
+    expect(goalInYear(history, 2023)).toBeUndefined()
+    expect(goalInYear(history, 2024)?.target).toBe(20)
+    expect(goalInYear(history, 2025)?.target).toBe(20)
+    expect(goalInYear(history, 2026)?.target).toBe(30)
   })
 })
 
