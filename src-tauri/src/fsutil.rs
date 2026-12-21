@@ -4,6 +4,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Milliseconds since the Unix epoch.
@@ -25,6 +26,8 @@ pub fn system_time_ms(time: io::Result<SystemTime>) -> i64 {
 /// Writes `bytes` to a hidden temporary file next to `path`, flushes it and renames it over
 /// `path`. Parent directories are created as needed.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    // Numbered, so two threads writing the same file don't share a temporary one.
+    static WRITES: AtomicU64 = AtomicU64::new(0);
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
@@ -33,7 +36,8 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?
         .to_string_lossy();
-    let tmp = parent.join(format!(".{name}.{}.tmp", std::process::id()));
+    let write = WRITES.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{name}.{}-{write}.tmp", std::process::id()));
     {
         let mut file = File::create(&tmp)?;
         file.write_all(bytes)?;
@@ -100,6 +104,22 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_writes_to_one_file_all_succeed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cover.jpg");
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..20 {
+                        write_atomic(&path, b"cover").unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(fs::read(&path).unwrap(), b"cover");
+    }
+
+    #[test]
     fn append_line_adds_newlines() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("x.jsonl");
@@ -117,7 +137,7 @@ mod tests {
 
     #[test]
     fn recognises_temp_names() {
-        assert!(is_temp_name(".file.json.123.tmp"));
+        assert!(is_temp_name(".file.json.123-4.tmp"));
         assert!(!is_temp_name("file.json"));
     }
 }

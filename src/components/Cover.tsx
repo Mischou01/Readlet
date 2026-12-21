@@ -21,8 +21,11 @@ interface CoverProps {
 
 /** A book cover at a 2:3 ratio: the real one if the book has it, a generated one otherwise. */
 export function Cover({ entry, title, authors, width, large, src, className, style }: CoverProps) {
-  const [failed, setFailed] = useState(false)
-  const hasImage = (src != null || entry.coverVersion != null) && !failed
+  const url =
+    src ?? (entry.coverVersion != null ? coverUrl(entry.fingerprint, entry.coverVersion) : null)
+  // Which image failed, not just that one did: a newer version of the cover gets its own try.
+  const [failed, setFailed] = useState<string | null>(null)
+  const hasImage = url != null && url !== failed
   const background = hasImage
     ? undefined
     : generatedCoverBackground(entry.fingerprint, entry.palette ?? FALLBACK_PALETTE)
@@ -42,12 +45,12 @@ export function Cover({ entry, title, authors, width, large, src, className, sty
       {hasImage ? (
         <img
           className={styles.image}
-          src={src ?? coverUrl(entry.fingerprint, entry.coverVersion ?? 0)}
+          src={url}
           alt=""
           loading="lazy"
           decoding="async"
           draggable={false}
-          onError={() => setFailed(true)}
+          onError={() => setFailed(url)}
         />
       ) : (
         <>

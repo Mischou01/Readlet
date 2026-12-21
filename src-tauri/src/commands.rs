@@ -213,6 +213,16 @@ pub async fn books_needing_metadata(app: AppHandle) -> Result<Vec<String>> {
     blocking(&app, |state| state.index().needing_metadata()).await
 }
 
+/// Updates this device's book cards once new books have been indexed.
+#[tauri::command]
+pub async fn share_books(app: AppHandle) -> Result<()> {
+    blocking(&app, |state| {
+        state.refresh_cards();
+        Ok(())
+    })
+    .await
+}
+
 fn book_entry(state: &AppState, fp: &str) -> Result<BookEntry> {
     let entry = state
         .index()

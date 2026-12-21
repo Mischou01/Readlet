@@ -298,6 +298,10 @@ impl AppState {
                 .apply_scan(&plan.upserts, &plan.removed, fsutil::now_ms())?;
             self.remove_covers(&plan.removed);
         }
+        // Covers live in the cache folder, which the system may empty (Android does).
+        let covers = &self.paths.covers;
+        self.index()
+            .requeue_missing_covers(|fp| crate::covers::cover_path(covers, fp).is_file())?;
         log::info!(
             "scan: {} books ({} added, {} updated, {} removed)",
             plan.report.total,

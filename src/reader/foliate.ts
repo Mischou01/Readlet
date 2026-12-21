@@ -187,6 +187,9 @@ function firstString(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
 }
 
+/** PDFs made without a title often carry the name of the file they were made from. */
+const SOURCE_FILE_NAME = /\.(indd|qxd|qxp|docx?|rtf|tex|dvi|pdf)$/i
+
 /** Normalises foliate's per-format metadata into Readlet's shape. */
 export function extractMetadata(
   book: Book,
@@ -196,7 +199,13 @@ export function extractMetadata(
   const guess = guessFromFileName(entry.path)
   let title = fromLanguageMap(meta.title)?.trim()
   // Comic archives have no metadata; foliate uses the file name, extension and all.
-  if (!title || entry.format === 'cbz' || title === entry.path.split('/').pop()) title = guess.title
+  if (
+    !title ||
+    entry.format === 'cbz' ||
+    title === entry.path.split('/').pop() ||
+    SOURCE_FILE_NAME.test(title)
+  )
+    title = guess.title
   const authors = contributorNames(meta.author)
   const seriesList = meta.belongsTo?.series
   const series = Array.isArray(seriesList) ? seriesList[0] : seriesList

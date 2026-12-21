@@ -16,7 +16,7 @@ use crate::store::model::{BookRecord, COVER_FIELD, DETAIL_FIELDS, Stamped};
 /// Bump to rebuild the cache after a schema change.
 const SCHEMA_VERSION: i32 = 1;
 /// Bump to re-extract metadata for every book (e.g. after improving the extractor).
-pub const METADATA_VERSION: i64 = 1;
+pub const METADATA_VERSION: i64 = 2;
 
 /// What the scanner knows about a file before its metadata is extracted.
 #[derive(Debug, Clone, PartialEq)]
@@ -358,6 +358,23 @@ impl Index {
         Ok(changed > 0)
     }
 
+    /// Has the books whose cover file is gone (`has_file`) extracted again.
+    pub fn requeue_missing_covers(&self, has_file: impl Fn(&str) -> bool) -> Result<()> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT fingerprint FROM books WHERE cover_version IS NOT NULL")?;
+        let with_cover = stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<Vec<String>, _>>()?;
+        for fp in with_cover.iter().filter(|fp| !has_file(fp)) {
+            self.conn.execute(
+                "UPDATE books SET meta_version = 0 WHERE fingerprint = ?1",
+                [fp],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Records a new cover (or `None` when the book has none) and its aura.
     pub fn set_cover(&self, fingerprint: &str, has_cover: bool, palette: &Palette) -> Result<bool> {
         let changed = self.conn.execute(
@@ -583,6 +600,24 @@ mod tests {
         let book = index.book("a").unwrap().unwrap();
         assert_eq!(book.cover_version, None);
         assert!(book.palette.is_some());
+    }
+
+    #[test]
+    fn requeues_books_whose_cover_file_is_gone() {
+        let mut index = Index::open_in_memory().unwrap();
+        index.set_root("/books").unwrap();
+        let files = ["kept", "gone", "none"].map(|fp| file(fp, &format!("{fp}.epub")));
+        index.apply_scan(&files, &[], 1).unwrap();
+        for (fp, has_cover) in [("kept", true), ("gone", true), ("none", false)] {
+            index
+                .set_cover(fp, has_cover, &Palette::fallback())
+                .unwrap();
+            index
+                .set_metadata(fp, &BookMetadata::default(), None)
+                .unwrap();
+        }
+        index.requeue_missing_covers(|fp| fp == "kept").unwrap();
+        assert_eq!(index.needing_metadata().unwrap(), ["gone"]);
     }
 
     #[test]

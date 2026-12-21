@@ -62,6 +62,8 @@ export const api = {
   getBooks: (fingerprints: string[]) => invoke<BookEntry[]>('get_books', { fingerprints }),
   listElsewhereBooks: () => invoke<ElsewhereBook[]>('list_elsewhere_books'),
   booksNeedingMetadata: () => invoke<string[]>('books_needing_metadata'),
+  /** Updates what this device's books look like on the others. */
+  shareBooks: () => invoke<void>('share_books'),
   setBookMetadata: (fingerprint: string, metadata: BookMetadata, error?: string) =>
     invoke<BookEntry>('set_book_metadata', { fingerprint, metadata, error: error ?? null }),
   /** An empty `bytes` means the book has no cover. */

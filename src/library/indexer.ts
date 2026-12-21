@@ -58,6 +58,8 @@ async function indexOne(entry: BookEntry): Promise<BookEntry> {
 }
 
 let queue: string[] = []
+/** Books being indexed right now. Indexing one twice at once makes the two overwrite each other. */
+const inFlight = new Set<string>()
 let active = 0
 
 async function worker() {
@@ -66,11 +68,14 @@ async function worker() {
     if (!fingerprint) break
     const entry = useLibrary.getState().books[fingerprint]
     if (entry && !entry.metadataReady) {
+      inFlight.add(fingerprint)
       try {
         const updated = await withTimeout(indexOne(entry), BOOK_TIMEOUT_MS)
         useLibrary.getState().putBook(updated)
       } catch (e) {
         console.warn('indexing a book failed', e)
+      } finally {
+        inFlight.delete(fingerprint)
       }
     }
     useIndexer.setState((s) => ({ done: s.done + 1 }))
@@ -78,14 +83,18 @@ async function worker() {
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
   active -= 1
-  if (active === 0) useIndexer.setState({ running: false })
+  if (active === 0) {
+    useIndexer.setState({ running: false })
+    // Other devices would otherwise wait for the next scan to see the new covers and titles.
+    api.shareBooks().catch((e) => console.warn('sharing the books failed', e))
+  }
 }
 
 /** Queues every book whose metadata hasn't been extracted yet. Safe to call repeatedly. */
 export async function indexPendingBooks() {
   const pending = await api.booksNeedingMetadata()
-  const queued = new Set(queue)
-  const fresh = pending.filter((fp) => !queued.has(fp))
+  const known = new Set([...queue, ...inFlight])
+  const fresh = pending.filter((fp) => !known.has(fp))
   if (fresh.length === 0) return
   queue.push(...fresh)
   const state = useIndexer.getState()
