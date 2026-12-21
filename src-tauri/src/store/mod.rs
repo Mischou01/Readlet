@@ -30,7 +30,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::fsutil;
 use crate::library::fingerprint;
 use crate::settings::is_valid_device_id;
@@ -210,6 +210,25 @@ impl Store {
         }
     }
 
+    /// This device's own copy of a document, to change and write back. One that doesn't parse is
+    /// set aside under another name first, since writing would replace it and what's in it; one
+    /// that can't be read at all stops the change.
+    fn own_doc<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+        match fsutil::read_json(path) {
+            Err(Error::Json(e)) => {
+                let aside = path.with_extension(format!("damaged-{}", fsutil::now_ms()));
+                log::error!(
+                    "{} is damaged ({e}); kept as {}",
+                    path.display(),
+                    aside.display()
+                );
+                fs::rename(path, &aside)?;
+                Ok(None)
+            }
+            doc => doc,
+        }
+    }
+
     // -- Books ---------------------------------------------------------------------------------
 
     fn book_file(dir: &Path, fingerprint: &str) -> PathBuf {
@@ -294,10 +313,8 @@ impl Store {
     ) -> Result<BookRecord> {
         let mut cache = self.books.lock().unwrap_or_else(|e| e.into_inner());
         let path = Self::book_file(&self.own_dir(), fingerprint);
-        let mut own = fsutil::read_json::<BookRecord>(&path)
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| BookRecord::new(fingerprint));
+        let mut own =
+            Self::own_doc::<BookRecord>(&path)?.unwrap_or_else(|| BookRecord::new(fingerprint));
         own.fingerprint = fingerprint.to_owned();
         change(&mut own)?;
         fsutil::write_json(&path, &own)?;
@@ -452,10 +469,7 @@ impl Store {
 
     pub fn update_profile(&self, change: impl FnOnce(&mut Profile)) -> Result<Profile> {
         let path = self.own_dir().join("profile.json");
-        let mut own = fsutil::read_json::<Profile>(&path)
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let mut own = Self::own_doc::<Profile>(&path)?.unwrap_or_default();
         change(&mut own);
         fsutil::write_json(&path, &own)?;
         Ok(self.profile())
@@ -473,10 +487,7 @@ impl Store {
     /// Writes one shelf (new, changed or deleted) and returns the merged shelves.
     pub fn put_shelf(&self, shelf: Shelf) -> Result<Vec<Shelf>> {
         let path = self.own_dir().join("shelves.json");
-        let mut own = fsutil::read_json::<ShelvesDoc>(&path)
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let mut own = Self::own_doc::<ShelvesDoc>(&path)?.unwrap_or_default();
         own.shelves.retain(|s| s.id != shelf.id);
         own.shelves.push(shelf);
         fsutil::write_json(&path, &own)?;
@@ -746,6 +757,29 @@ mod tests {
         assert_eq!(year_of(1_767_225_600_000), 2026); // 2026-01-01T00:00:00Z
         assert_eq!(year_of(951_782_400_000), 2000); // 2000-02-29
         assert_eq!(year_of(-1), 1969);
+    }
+
+    #[test]
+    fn a_damaged_record_is_set_aside_rather_than_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path(), LAPTOP, "Laptop").unwrap();
+        let path = Store::book_file(&store.own_dir(), FP);
+        fs::write(&path, b"{ \"annotations\": [").unwrap();
+        store
+            .update_book(FP, |r| {
+                r.annotations.push(highlight("h1", 1));
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(store.book(FP).annotations.len(), 1);
+        let kept: Vec<_> = fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| *p != path)
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read(&kept[0]).unwrap(), b"{ \"annotations\": [");
+        assert_eq!(store.books().len(), 1);
     }
 
     #[test]

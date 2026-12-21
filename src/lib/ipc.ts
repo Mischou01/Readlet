@@ -38,6 +38,8 @@ export interface AnnotationInput {
   name?: string
   chapter?: string
   fraction?: number
+  /** When it was made, if that was in another copy of the book. */
+  createdAt?: number
 }
 
 export interface ProgressInput {
@@ -60,6 +62,8 @@ export const api = {
   rescanLibrary: () => invoke<void>('rescan_library'),
   listBooks: () => invoke<BookEntry[]>('list_books'),
   getBooks: (fingerprints: string[]) => invoke<BookEntry[]>('get_books', { fingerprints }),
+  /** Books that were in a device's folder and have reading data, by what they were called. */
+  listFormerBooks: () => invoke<BookEntry[]>('list_former_books'),
   listElsewhereBooks: () => invoke<ElsewhereBook[]>('list_elsewhere_books'),
   booksNeedingMetadata: () => invoke<string[]>('books_needing_metadata'),
   /** Updates what this device's books look like on the others. */

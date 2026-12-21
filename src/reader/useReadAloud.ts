@@ -60,19 +60,6 @@ interface Options {
   onEnded: () => void
 }
 
-/**
- * The paragraph at `range`, as SSML. tts.js throws when nothing readable follows the range (on a
- * page that is only an image, such as a cover); then there's nothing here and reading moves on.
- */
-function speakableFrom(tts: { from: (range: Range) => string | undefined }, range: Range) {
-  try {
-    return tts.from(range)
-  } catch (e) {
-    if (e instanceof TypeError) return undefined
-    throw e
-  }
-}
-
 export function useReadAloud({
   handle,
   active,
@@ -157,32 +144,25 @@ export function useReadAloud({
     [handle],
   )
 
-  const ensureTts = useCallback(async () => {
-    const v = view()
-    if (!v) throw new Error('the book isn’t open yet')
-    await v.initTTS('sentence', highlight)
-    if (!v.tts) throw new Error('this book can’t be read aloud')
-    return v.tts
-  }, [highlight, view])
+  const openBook = useCallback(() => {
+    if (!handle.current) throw new Error('the book isn’t open yet')
+    return handle.current
+  }, [handle])
 
   /** Next paragraph; at the end of a chapter, the next chapter (skipping empty ones). */
   const advance = useCallback(async () => {
     for (;;) {
-      const tts = await ensureTts()
-      const ssml = tts.next()
+      const view = openBook()
+      const ssml = (await view.spokenText(highlight)).next()
       if (ssml) return speak(ssml, true)
-      if (settings.current.sleep === 'chapter') {
+      if (settings.current.sleep === 'chapter' && view.endsChapter()) {
         return finish('Read-aloud stopped at the end of the chapter')
       }
-      const v = view()
-      const before = v?.renderer.getContents()[0]?.index
-      await (v?.renderer as unknown as { nextSection?: () => Promise<void> })?.nextSection?.()
-      const after = v?.renderer.getContents()[0]?.index
-      if (after === undefined || after === before) return finish('That’s the end of the book')
-      const first = (await ensureTts()).start()
+      if (!(await view.nextSpokenSection(highlight))) return finish('That’s the end of the book')
+      const first = (await view.spokenText(highlight)).start()
       if (first) return speak(first, true)
     }
-  }, [ensureTts, speak, finish, view])
+  }, [openBook, highlight, speak, finish])
 
   // Events from Speech Dispatcher.
   useEffect(() => {
@@ -272,14 +252,12 @@ export function useReadAloud({
       setError(null)
       setStatus('loading')
       void (async () => {
-        const tts = await ensureTts()
-        const range = from ?? view()?.lastLocation?.range
-        const ssml = range ? speakableFrom(tts, range) : tts.start()
+        const ssml = await openBook().speakFrom(highlight, from)
         if (ssml) await speak(ssml, true)
         else await advance()
       })().catch(fail)
     },
-    [quiet, ensureTts, speak, advance, fail, view],
+    [quiet, openBook, highlight, speak, advance, fail],
   )
 
   const readPassage = useCallback(
@@ -335,13 +313,13 @@ export function useReadAloud({
           // Past the end of a selected passage there's nothing more; before it, its start.
           return direction > 0 ? finish() : speak(paragraph.current, false)
         }
-        const tts = await ensureTts()
+        const tts = await openBook().spokenText(highlight)
         const ssml = direction > 0 ? tts.next() : tts.prev()
         if (ssml) return speak(ssml, true)
         if (direction > 0) return advance()
       })().catch(fail)
     },
-    [ensureTts, speak, advance, finish, fail],
+    [openBook, highlight, speak, advance, finish, fail],
   )
 
   // Media controls used outside the app: the lock screen, the notification, a headset button.

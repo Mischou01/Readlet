@@ -106,3 +106,8 @@ figure {
     transition-duration: 1ms !important;
   }
 }
+
+/* PDF pages in the dark themes: foliate-js exposes each page's frame as this part. */
+foliate-view[data-page-filter]::part(filter) {
+  filter: var(--page-filter);
+}

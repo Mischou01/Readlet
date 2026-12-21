@@ -14,10 +14,16 @@ import {
   type Location,
   type SearchResult,
   type TocItem,
+  type TTS,
   type View,
   createView,
+  createTts,
 } from './foliate'
+import { findPassages } from './editions'
+import { swipeOf, WheelTurns, type Edges } from './gestures'
 import { trimToPage } from './pageSelection'
+import { trimRange } from './pdfText'
+import type { Annotation } from '../lib/types'
 import { touchZoneAt, type TapZone } from './tapZones'
 import { chapterLabel } from './toc'
 import {
@@ -69,8 +75,11 @@ export interface BookViewHandle {
   prev(): void
   goLeft(): void
   goRight(): void
-  /** Scrolled text: scrolls by `dy` pixels (negative is up). */
-  scrollBy(dy: number): void
+  /**
+   * Scrolled text: scrolls by `dy` pixels (negative is up). With `turn`, goes on to the next
+   * chapter (or back to the one before) when it's already at the edge.
+   */
+  scrollBy(dy: number, turn: boolean): void
   /** Goes to a chapter (href or index) or a position (CFI). */
   goTo(target: string | number): Promise<void>
   /**
@@ -84,15 +93,36 @@ export interface BookViewHandle {
   clearSearch(): void
   deselect(): void
   /** Where the book's chapters start (once it's open), for the progress bar. */
-  chapterStarts(): ChapterStart[]
+  chapterStarts(): Promise<ChapterStart[]>
   /** Where the page on screen starts, for bookmarking it (a CFI). */
   pageStart(): string | null
   /** The table of contents entry a location falls under. */
   tocItemOf(cfi: string): Promise<TocItem | null>
   /** The underlying view, for read-aloud. */
   view(): View | null
+  /**
+   * Read-aloud: the paragraph at `from`, or at the start of the page showing, as SSML. Nothing if
+   * there's no text there. `highlight` is called with each sentence as it's reached.
+   */
+  speakFrom(highlight: (range: Range) => void, from?: Range): Promise<string | undefined>
+  /** Read-aloud: the text being read (a chapter, or a page of a page-based book). */
+  spokenText(highlight: (range: Range) => void): Promise<TTS>
+  /** Read-aloud: goes on to the next text there is to read; false at the end of the book. */
+  nextSpokenSection(highlight: (range: Range) => void): Promise<boolean>
+  /** Read-aloud: whether a chapter ends with the text being read. */
+  endsChapter(): boolean
   /** Marks the sentence being read aloud (or clears the mark) and keeps it on screen. */
   markSpeaking(range: Range | null, color: string): void
+  /** Finds where another copy's highlights and bookmarks are in this one, by their text. */
+  locate(annotations: readonly Annotation[]): Promise<LocatedAnnotation[]>
+}
+
+/** An annotation from another copy of the book, at its place in this one. */
+export interface LocatedAnnotation {
+  annotation: Annotation
+  cfi: string
+  fraction: number
+  item: TocItem | null
 }
 
 /** A chapter's start, as a fraction of the book. */
@@ -154,12 +184,15 @@ interface BookViewProps {
   onZoomInfo(info: ZoomInfo): void
   /** A pinch or Ctrl+wheel asks for this zoom. */
   onZoomRequest(zoom: PageZoom): void
+  /** A CSS filter for the pages of a PDF (dark pages in the dark themes). */
+  pageFilter: string | null
   ref?: Ref<BookViewHandle>
 }
 
-/** Wheel distance that turns a page in paginated mode, and the pause before the next turn. */
-const WHEEL_THRESHOLD = 60
-const WHEEL_COOLDOWN_MS = 450
+/** What foliate puts before a CFI to name the outline of a search match there. */
+const SEARCH_MARK = 'foliate-search:'
+/** Further than any page scrolls: its right (or bottom) edge. */
+const FAR_EDGE = 1e6
 /** Clicks this close to the window's sides turn pages even over text (for narrow windows). */
 const EDGE_TAP_PX = 56
 /** Where a tap turns the page when the text area is unknown (fixed layouts): the outer 22%. */
@@ -369,20 +402,33 @@ function skipLeadingSpace<T extends Range | Element>(anchor: T): T {
 }
 
 /**
+ * How marks blend with a page's paper, which is white whatever the theme (the view's variables
+ * don't reach into its frame). A dark page is that paper inverted, marks included, so they're
+ * inverted beforehand to come out in their own colours.
+ */
+function blendMarks(svg: SVGElement, darkPage: boolean) {
+  svg.style.setProperty('--overlayer-highlight-opacity', darkPage ? '0.3' : '1')
+  svg.style.setProperty('--overlayer-highlight-blend-mode', darkPage ? 'normal' : 'multiply')
+  svg.style.filter = darkPage ? 'invert(1) hue-rotate(180deg)' : ''
+  svg.style.mixBlendMode = darkPage ? 'multiply' : ''
+}
+
+/**
  * foliate's fixed-layout renderer gives its pages no overlayer to draw highlights on (its
  * getContents() leaves them as a TODO), so highlights in PDFs were saved but never shown. Each page
  * gets one here, made by the view's own `create-overlayer` handler as the text renderer does.
  */
-function overlayFixedPages(view: View): (doc: Document, index: number) => void {
+function overlayFixedPages(
+  view: View,
+  darkPages: () => boolean,
+): (doc: Document, index: number) => void {
   const r = view.renderer
   const pages = new WeakMap<Document, { index: number; overlayer: { element: SVGElement } }>()
   const getContents = r.getContents.bind(r)
   r.getContents = () => getContents().map((c) => ({ ...c, ...(c.doc && pages.get(c.doc)) }))
   return (doc, index) => {
     const attach = (overlayer: { element: SVGElement }) => {
-      // The page is paper whatever the theme, and the view's variables don't reach into its frame.
-      overlayer.element.style.setProperty('--overlayer-highlight-opacity', '1')
-      overlayer.element.style.setProperty('--overlayer-highlight-blend-mode', 'multiply')
+      blendMarks(overlayer.element, darkPages())
       // Highlights are drawn at client rects, which are already shrunk by the page's own scale.
       const ratio = `var(${PAGE_PIXEL_RATIO}, 1)`
       Object.assign(overlayer.element.style, {
@@ -435,15 +481,65 @@ function firstVisibleRect(range: Range): DOMRect {
   return rects[0] ?? range.getBoundingClientRect()
 }
 
+/** How far the content is scrolled; null if it doesn't scroll (a page that fits the view). */
+function scrollEdges(view: View): Edges | null {
+  const r = view.renderer
+  if (view.isFixedLayout) {
+    const max = r.scrollHeight - r.clientHeight
+    return max > 2 ? { start: r.scrollTop <= 2, end: r.scrollTop >= max - 2 } : null
+  }
+  if (r.getAttribute('flow') !== 'scrolled') return null
+  const { start = 0, end = 0, viewSize = 0 } = r
+  return { start: start <= 2, end: viewSize - end <= 2 }
+}
+
+/** How far a zoomed page is panned sideways; at both edges when it can't be. */
+function panEdges(view: View, locked: boolean): { left: boolean; right: boolean } {
+  const r = view.renderer
+  const max = r.scrollWidth - r.clientWidth
+  if (locked || max <= 2) return { left: true, right: true }
+  return { left: r.scrollLeft <= 2, right: r.scrollLeft >= max - 2 }
+}
+
+const hasText = (doc: Document) => !!doc.body?.textContent?.trim()
+
+/**
+ * The paragraph at `range`, as SSML. tts.js throws when nothing readable follows the range (on a
+ * page that is only an image, such as a cover); then there's nothing here and reading moves on.
+ */
+function speakableFrom(tts: TTS, range: Range): string | undefined {
+  try {
+    return tts.from(range)
+  } catch (e) {
+    if (e instanceof TypeError) return undefined
+    throw e
+  }
+}
+
+/** tts.js can't split text into sentences without knowing a language. */
+function ensureLanguage(doc: Document, view: View) {
+  const root = doc.documentElement
+  if (!root.lang && !root.getAttribute('xml:lang')) root.lang = view.language?.canonical || 'en'
+}
+
 export function BookView(props: BookViewProps) {
   const { book, styles, layout, highlights, dark, ref } = props
   const container = useRef<HTMLDivElement>(null)
   const viewRef = useRef<View | null>(null)
   const ready = useRef(false)
   const marks = useRef(new Map<string, HighlightMark>())
-  const speaking = useRef<string | null>(null)
+  const speaking = useRef<{ cfi: string; color: string } | null>(null)
+  /**
+   * The page of a page-based book being read aloud. It's read from its section's own document, as
+   * pages on screen come and go, and a PDF's text is drawn again at each new size.
+   */
+  const spoken = useRef<{ index: number; doc: Document } | null>(null)
+  /** Which section each page document on screen shows. */
+  const pageIndex = useRef(new WeakMap<Document, number>())
+  /** The places a search has found, to outline them again on a page that's drawn again. */
+  const matches = useRef<string[]>([])
   /** The search match gone to, while it's marked. */
-  const found = useRef<{ cfi: string; range: Range | null } | null>(null)
+  const found = useRef<{ cfi: string; range: Range | null; color: string } | null>(null)
   /** Where the zoom asked for by a pinch or Ctrl+wheel was centred, in the view. */
   const pendingFocus = useRef<{ x: number; y: number } | null>(null)
   const callbacks = useLatest(props)
@@ -455,9 +551,22 @@ export function BookView(props: BookViewProps) {
   const landing = useRef<{ at: 'top' | 'bottom'; left: number } | null>(null)
 
   /**
-   * Turns the page forward (1) or back (-1). Zoomed into a page, it scrolls down (or up) a screen
-   * first, and turns the page only at the bottom (or top).
+   * Turns the page forward (1) or back (-1), in scrolled text at the chapter's edge to the next
+   * chapter. A zoomed page starts at its top, or its bottom going back, scrolled across to `left`.
    */
+  const turn = (direction: 1 | -1, left?: number) => {
+    const view = viewRef.current
+    if (!view) return
+    if (view.isFixedLayout) {
+      landing.current = {
+        at: direction > 0 ? 'top' : 'bottom',
+        left: left ?? view.renderer.scrollLeft,
+      }
+    }
+    void (direction > 0 ? view.next() : view.prev())
+  }
+
+  /** Turns the page, but zoomed into one, scrolls down (or up) a screen until it's at its edge. */
   const advance = (direction: 1 | -1) => {
     const view = viewRef.current
     if (!view) return
@@ -470,9 +579,8 @@ export function BookView(props: BookViewProps) {
         r.scrollBy({ top: direction * step, behavior })
         return
       }
-      landing.current = { at: direction > 0 ? 'top' : 'bottom', left: r.scrollLeft }
     }
-    void (direction > 0 ? view.next() : view.prev())
+    turn(direction)
   }
   const rtl = () => viewRef.current?.book.dir === 'rtl'
 
@@ -486,6 +594,50 @@ export function BookView(props: BookViewProps) {
   const clearFound = () => {
     if (found.current) unmark(found.current.cfi)
     found.current = null
+  }
+
+  /** The sections on screen in a page-based book, in order. */
+  const shownPages = (view: View): number[] =>
+    visiblePages(view)
+      .filter((p) => p.size)
+      .map((p) => p.frame.contentDocument && pageIndex.current.get(p.frame.contentDocument))
+      .filter((index) => index != null)
+      .sort((a, b) => a - b)
+
+  /** Puts a page of a page-based book on screen, if it isn't there. */
+  const showPage = async (view: View, index: number) => {
+    const shown = shownPages(view)
+    if (shown.includes(index)) return
+    const inSpread = view.renderer
+      .getContents()
+      .some(({ doc }) => doc && pageIndex.current.get(doc) === index)
+    // The other half of a spread, on a screen that shows one: going there wouldn't be reported.
+    if (inSpread) await (index > (shown[0] ?? 0) ? view.next() : view.prev())
+    else await view.renderer.goTo?.({ index })
+  }
+
+  /** Has read-aloud read a page of a page-based book; false if there's no text on it. */
+  const speakPage = async (view: View, index: number, highlight: (range: Range) => void) => {
+    const doc = await view.book.sections[index]?.createDocument?.()
+    if (!doc) return false
+    ensureLanguage(doc, view)
+    view.tts = await createTts(doc, highlight)
+    spoken.current = { index, doc }
+    return hasText(doc)
+  }
+
+  const spokenText = async (highlight: (range: Range) => void): Promise<TTS> => {
+    const view = viewRef.current
+    if (!view) throw new Error('the book isn’t open yet')
+    if (!view.isFixedLayout) {
+      const doc = view.renderer.getContents()[0]?.doc
+      if (doc) ensureLanguage(doc, view)
+      await view.initTTS('sentence', highlight)
+    } else if (!spoken.current) {
+      await speakPage(view, shownPages(view)[0] ?? 0, highlight)
+    }
+    if (!view.tts) throw new Error('this book can’t be read aloud')
+    return view.tts
   }
 
   /** Goes to a chapter (href or index) or a position (CFI); for a CFI, returns its range. */
@@ -521,8 +673,14 @@ export function BookView(props: BookViewProps) {
       prev: () => advance(-1),
       goLeft: () => advance(rtl() ? 1 : -1),
       goRight: () => advance(rtl() ? -1 : 1),
-      scrollBy: (dy) => {
-        const doc = viewRef.current?.renderer.getContents()[0]?.doc
+      scrollBy: (dy, turns) => {
+        const view = viewRef.current
+        const edges = view && scrollEdges(view)
+        if (edges && (dy > 0 ? edges.end : edges.start)) {
+          if (turns) turn(dy > 0 ? 1 : -1)
+          return
+        }
+        const doc = view?.renderer.getContents()[0]?.doc
         if (doc) textAreaOf(doc)?.scrollBy({ top: dy })
       },
       goTo: async (target) => {
@@ -533,7 +691,7 @@ export function BookView(props: BookViewProps) {
         const range = await goTo(cfi)
         const view = viewRef.current
         if (!view) return
-        found.current = { cfi, range }
+        found.current = { cfi, range, color }
         void view.addAnnotation({ value: cfi, color, kind: 'found' })
       },
       goToFraction: async (fraction) => {
@@ -542,6 +700,7 @@ export function BookView(props: BookViewProps) {
       search: (query, color, onResult) => {
         const view = viewRef.current
         clearFound()
+        matches.current = []
         let stopped = false
         if (view) {
           void (async () => {
@@ -550,6 +709,7 @@ export function BookView(props: BookViewProps) {
               // Name result groups the way the toolbar names chapters ("Book I · Chapter IV").
               const first = typeof result === 'object' && 'subitems' in result && result.subitems[0]
               if (first) {
+                matches.current.push(...result.subitems.map((m) => m.cfi))
                 const item = await view.getTOCItemOf(first.cfi)
                 if (stopped) break
                 onResult({
@@ -564,9 +724,12 @@ export function BookView(props: BookViewProps) {
           stopped = true
         }
       },
-      clearSearch: () => viewRef.current?.clearSearch(),
+      clearSearch: () => {
+        matches.current = []
+        viewRef.current?.clearSearch()
+      },
       deselect: () => viewRef.current?.deselect(),
-      chapterStarts: () => {
+      chapterStarts: async () => {
         const view = viewRef.current
         if (!view) return []
         const fractions = view.getSectionFractions()
@@ -574,18 +737,28 @@ export function BookView(props: BookViewProps) {
         // Entries that share a section (anchors within one file) can't be placed more precisely
         // than the section's start; the first of them names it.
         const placed = new Set<number>()
-        const walk = (items: readonly TocItem[], depth: number) => {
-          for (const item of items) {
-            const index = item.href ? view.resolveNavigation(item.href)?.index : undefined
+        const sectionOf = async (item: TocItem) => {
+          if (!item.href) return undefined
+          try {
+            return (await view.resolveNavigation(item.href))?.index
+          } catch {
+            // It leads nowhere, or out of the book.
+            return undefined
+          }
+        }
+        const walk = async (items: readonly TocItem[], depth: number) => {
+          const sections = await Promise.all(items.map(sectionOf))
+          for (const [i, item] of items.entries()) {
+            const index = sections[i]
             const fraction = index === undefined ? undefined : fractions[index]
             if (index !== undefined && fraction !== undefined && !placed.has(index)) {
               placed.add(index)
               starts.push({ fraction, item, depth })
             }
-            if (item.subitems?.length) walk(item.subitems, depth + 1)
+            if (item.subitems?.length) await walk(item.subitems, depth + 1)
           }
         }
-        walk(view.book.toc ?? [], 0)
+        await walk(view.book.toc ?? [], 0)
         return starts.sort((a, b) => a.fraction - b.fraction)
       },
       pageStart: () => {
@@ -601,18 +774,87 @@ export function BookView(props: BookViewProps) {
       },
       tocItemOf: async (cfi) => (await viewRef.current?.getTOCItemOf(cfi)) ?? null,
       view: () => viewRef.current,
+      speakFrom: async (highlight, from) => {
+        const view = viewRef.current
+        if (!view?.isFixedLayout) {
+          const tts = await spokenText(highlight)
+          const range = from ?? view?.lastLocation?.range
+          return range ? speakableFrom(tts, range) : tts.start()
+        }
+        const selected = from?.startContainer.ownerDocument
+        const index = (selected && pageIndex.current.get(selected)) ?? shownPages(view)[0] ?? 0
+        await speakPage(view, index, highlight)
+        const tts = await spokenText(highlight)
+        const doc = spoken.current?.doc
+        if (!from || !doc) return tts.start()
+        const range = view.resolveNavigation(view.getCFI(index, from))?.anchor?.(doc)
+        return range && 'startContainer' in range ? speakableFrom(tts, range) : tts.start()
+      },
+      spokenText,
+      nextSpokenSection: async (highlight) => {
+        const view = viewRef.current
+        if (!view) return false
+        if (!view.isFixedLayout) {
+          const before = view.renderer.getContents()[0]?.index
+          await view.renderer.nextSection?.()
+          const after = view.renderer.getContents()[0]?.index
+          return after !== undefined && after !== before
+        }
+        const { sections } = view.book
+        for (let i = (spoken.current?.index ?? -1) + 1; i < sections.length; i++) {
+          // Pages without text (pictures, scans) are passed over without showing each.
+          if (!(await speakPage(view, i, highlight))) continue
+          await showPage(view, i)
+          return true
+        }
+        return false
+      },
+      endsChapter: () => {
+        const view = viewRef.current
+        const index = spoken.current?.index
+        if (!view?.isFixedLayout || index === undefined) return true
+        if (index + 1 >= view.book.sections.length) return true
+        return view.getProgressOf(index).tocItem?.id !== view.getProgressOf(index + 1).tocItem?.id
+      },
       markSpeaking: (range, color) => {
         const view = viewRef.current
         if (!view) return
-        if (speaking.current) unmark(speaking.current)
+        if (speaking.current) unmark(speaking.current.cfi)
         speaking.current = null
-        if (!range) return
-        const index = view.renderer.getContents()[0]?.index
+        if (!range) {
+          spoken.current = null
+          return
+        }
+        const doc = range.startContainer.ownerDocument
+        const index =
+          doc && doc === spoken.current?.doc
+            ? spoken.current.index
+            : ((doc && pageIndex.current.get(doc)) ?? view.renderer.getContents()[0]?.index)
         if (index === undefined) return
-        const cfi = view.getCFI(index, range)
-        speaking.current = cfi
+        const cfi = view.getCFI(index, view.isFixedLayout ? trimRange(range) : range)
+        speaking.current = { cfi, color }
         void view.addAnnotation({ value: cfi, color, kind: 'speaking' })
         void view.renderer.scrollToAnchor?.(range)
+      },
+      locate: async (annotations) => {
+        const view = viewRef.current
+        if (!view) return []
+        const places = await findPassages(
+          annotations,
+          view.book.sections,
+          view.getSectionFractions(),
+        )
+        const located: LocatedAnnotation[] = []
+        for (const annotation of annotations) {
+          const place = places.get(annotation.id)
+          if (!place) continue
+          const range = view.isFixedLayout ? trimRange(place.range) : place.range
+          if (annotation.kind === 'bookmark') range.collapse(true)
+          const cfi = view.getCFI(place.index, range)
+          const item = (await view.getTOCItemOf(cfi)) ?? null
+          located.push({ annotation, cfi, fraction: place.fraction, item })
+        }
+        return located
       },
     }),
     // `advance` reads everything through refs.
@@ -642,8 +884,7 @@ export function BookView(props: BookViewProps) {
       hoveredNote = hover?.cfi ?? null
       callbacks.current.onNoteHover(hover)
     }
-    let wheelDelta = 0
-    let wheelLockedUntil = 0
+    const wheelTurns = new WheelTurns()
     let pendingTap: ReturnType<typeof setTimeout> | undefined
     const cancelPendingTap = () => clearTimeout(pendingTap)
     /** Whether the last press was a finger rather than a mouse or pen. */
@@ -658,16 +899,51 @@ export function BookView(props: BookViewProps) {
 
     const onWheel = (e: WheelEvent) => {
       callbacks.current.onActivity()
-      if (callbacks.current.layout.scrolled || view.isFixedLayout) return
-      const now = performance.now()
-      if (now < wheelLockedUntil) return
-      wheelDelta += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX
-      if (Math.abs(wheelDelta) >= WHEEL_THRESHOLD) {
-        void (wheelDelta > 0 ? view.next() : view.prev())
-        wheelDelta = 0
-        wheelLockedUntil = now + WHEEL_COOLDOWN_MS
-      }
+      if (view.isFixedLayout && e.ctrlKey) return
+      const edges = scrollEdges(view)
+      const sideways = Math.abs(e.deltaX) >= Math.abs(e.deltaY)
+      // Across content that scrolls, the wheel pans.
+      if (edges && sideways) return
+      const direction = wheelTurns.push(sideways ? e.deltaX : e.deltaY, performance.now(), edges)
+      if (direction) turn(direction)
     }
+
+    // foliate turns the pages of paginated text under the finger. Page-based books turn with a
+    // sideways swipe, and scrolled text goes on to the next chapter with a swipe at its end.
+    let swipe: {
+      x: number
+      y: number
+      edges: Edges | null
+      pan: ReturnType<typeof panEdges>
+    } | null = null
+    const onSwipeStart = (e: TouchEvent) => {
+      const finger = e.touches[0]
+      swipe =
+        finger && e.touches.length === 1 && !paginatedText()
+          ? {
+              x: finger.screenX,
+              y: finger.screenY,
+              edges: scrollEdges(view),
+              pan: panEdges(view, callbacks.current.viewLocked),
+            }
+          : null
+    }
+    const onSwipeEnd = (e: TouchEvent, doc: Document | null) => {
+      const from = swipe
+      const finger = e.changedTouches[0]
+      swipe = null
+      if (!from || !finger || (doc && !doc.getSelection()?.isCollapsed)) return
+      const direction = swipeOf(finger.screenX - from.x, finger.screenY - from.y)
+      if (view.isFixedLayout) {
+        if (direction === 'left' && from.pan.right) turn(rtl() ? -1 : 1, 0)
+        else if (direction === 'right' && from.pan.left) turn(rtl() ? 1 : -1, FAR_EDGE)
+      } else if (direction === 'up' && from.edges?.end) turn(1)
+      else if (direction === 'down' && from.edges?.start) turn(-1)
+    }
+    const onSwipeCancel = () => {
+      swipe = null
+    }
+    const onHostSwipeEnd = (e: TouchEvent) => onSwipeEnd(e, null)
 
     // Pages turn from the margins beside the text; a click on the text itself shows the chrome.
     const zoneAt = (x: number, y: number): TapZone => {
@@ -733,8 +1009,19 @@ export function BookView(props: BookViewProps) {
 
     const drawMarks = () => {
       for (const mark of marks.current.values()) void view.addAnnotation(markAnnotation(mark))
+      // Page-based books only have something to draw on once a page is drawn, which can be after
+      // it's gone to.
+      if (!view.isFixedLayout) return
+      for (const cfi of matches.current) void view.addAnnotation({ value: SEARCH_MARK + cfi })
+      for (const [mark, kind] of [
+        [found.current, 'found'],
+        [speaking.current, 'speaking'],
+      ] as const) {
+        if (mark) void view.addAnnotation({ value: mark.cfi, color: mark.color, kind })
+      }
     }
     const attachToPage = (doc: Document, index: number) => {
+      pageIndex.current.set(doc, index)
       textArea = textAreaOf(doc) ?? textArea
       if (overlayPage) {
         // A PDF page's text comes later, and again at each new size: its marks follow it.
@@ -779,6 +1066,9 @@ export function BookView(props: BookViewProps) {
         },
         { passive: false },
       )
+      doc.addEventListener('touchstart', onSwipeStart, { passive: true })
+      doc.addEventListener('touchend', (e) => onSwipeEnd(e, doc))
+      doc.addEventListener('touchcancel', onSwipeCancel)
       doc.addEventListener('touchend', endPinch)
       doc.addEventListener('touchcancel', endPinch)
       const reportSelection = () => {
@@ -927,7 +1217,10 @@ export function BookView(props: BookViewProps) {
           return g
         }, {})
       } else if (annotation.kind === 'note') {
-        draw((rects: DOMRectList) => drawNoted(rects, annotation.color, callbacks.current.dark), {})
+        draw((rects: DOMRectList) => {
+          const { dark: darkTheme, pageFilter: filter } = callbacks.current
+          return drawNoted(rects, annotation.color, view.isFixedLayout ? !!filter : darkTheme)
+        }, {})
       } else {
         draw(Overlayer.highlight, { color: annotation.color })
       }
@@ -975,6 +1268,9 @@ export function BookView(props: BookViewProps) {
 
     host.addEventListener('wheel', onWheel, { passive: true })
     host.addEventListener('wheel', onHostWheel, { passive: false })
+    host.addEventListener('touchstart', onSwipeStart, { passive: true })
+    host.addEventListener('touchend', onHostSwipeEnd)
+    host.addEventListener('touchcancel', onSwipeCancel)
     host.addEventListener('pointerdown', onHostPointerDown)
     host.addEventListener('click', onHostClick)
     // Zoomed to a factor of the fit-page size, the pages follow the window's size.
@@ -1024,7 +1320,9 @@ export function BookView(props: BookViewProps) {
     ;(async () => {
       await view.open(book)
       if (cancelled) return
-      if (view.isFixedLayout) overlayPage = overlayFixedPages(view)
+      if (view.isFixedLayout) {
+        overlayPage = overlayFixedPages(view, () => !!callbacks.current.pageFilter)
+      }
       // Captured, to run before the view's own listener, which reports the move without its reason.
       view.renderer.addEventListener('relocate', onRendererRelocate, true)
       applyLayout(view, initialLayout.current)
@@ -1050,6 +1348,9 @@ export function BookView(props: BookViewProps) {
       clearTimeout(settleSelection)
       host.removeEventListener('wheel', onWheel)
       host.removeEventListener('wheel', onHostWheel)
+      host.removeEventListener('touchstart', onSwipeStart)
+      host.removeEventListener('touchend', onHostSwipeEnd)
+      host.removeEventListener('touchcancel', onSwipeCancel)
       resizes.disconnect()
       clearTimeout(refit)
       host.removeEventListener('pointerdown', onHostPointerDown)
@@ -1086,6 +1387,21 @@ export function BookView(props: BookViewProps) {
     const view = viewRef.current
     if (view?.isFixedLayout) view.renderer.style.overflowX = viewLocked ? 'hidden' : ''
   }, [viewLocked])
+
+  // The rule that applies it is in global.css: only a stylesheet reaches the pages.
+  const { pageFilter } = props
+  useEffect(() => {
+    const view = viewRef.current
+    view?.toggleAttribute('data-page-filter', !!pageFilter)
+    view?.style.setProperty('--page-filter', pageFilter ?? 'none')
+    if (!view?.isFixedLayout) return
+    for (const { overlayer } of view.renderer.getContents()) {
+      const marksOnPage = overlayer as { element: SVGElement; redraw(): void } | undefined
+      if (!marksOnPage) continue
+      blendMarks(marksOnPage.element, !!pageFilter)
+      marksOnPage.redraw()
+    }
+  }, [pageFilter, book])
 
   // Highlights: draw what's new or changed, remove what's gone.
   useEffect(() => {

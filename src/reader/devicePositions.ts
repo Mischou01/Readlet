@@ -29,20 +29,37 @@ export function pickedUpFrom(positions: DevicePosition[]): PickedUp | null {
   return { from: newest, back: own }
 }
 
+/** Where the reader is in the open book. */
+export interface CurrentPlace {
+  fraction: number
+  /** When they last moved here (0 if they haven't since opening the book). */
+  movedAt: number
+  /** When the book opened, and when the place it opened at had been saved. */
+  openedAt: number
+  savedAt: number
+}
+
 /**
- * While reading: another device read this book after this one last turned a page (`movedAt`),
- * and is somewhere else than `fraction`. `seen` holds the positions already told about.
+ * While reading: another device read this book after this one last turned a page, or read it
+ * before the book was opened here with the news only arriving now; and it's somewhere else.
+ * `seen` holds the positions already told about.
  */
 export function readOnElsewhere(
   positions: DevicePosition[],
-  current: { fraction: number; movedAt: number },
+  current: CurrentPlace,
   seen: ReadonlySet<string>,
 ): DevicePosition | null {
   const other = positions.find((p) => !p.own)
   if (!other) return null
   const { progress } = other
-  const news = progress.updatedAt > current.movedAt && !seen.has(positionKey(other))
-  return news && Math.abs(progress.fraction - current.fraction) >= SAME_PLACE ? other : null
+  const at = progress.updatedAt
+  const late = at > current.savedAt && at <= current.openedAt
+  const news = late || at > Math.max(current.movedAt, current.savedAt)
+  return news &&
+    !seen.has(positionKey(other)) &&
+    Math.abs(progress.fraction - current.fraction) >= SAME_PLACE
+    ? other
+    : null
 }
 
 export function positionKey(position: DevicePosition): string {
@@ -66,8 +83,7 @@ interface DevicePositionsOptions {
   shown: boolean
   /** Opened at a chosen place (a highlight, say) rather than where reading left off. */
   target?: string
-  /** Where the reader is now, and when they last moved. */
-  current: () => { fraction: number; movedAt: number }
+  current: () => CurrentPlace
   goTo: (cfi: string) => void
 }
 

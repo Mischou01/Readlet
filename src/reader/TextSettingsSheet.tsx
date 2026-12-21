@@ -52,9 +52,11 @@ const MARGINS: { value: Margins; label: string }[] = [
 export function TextSettingsSheet({
   onClose,
   fixedLayout,
+  pdf,
 }: {
   onClose: () => void
   fixedLayout: boolean
+  pdf: boolean
 }) {
   const reader = usePreferences((s) => s.prefs.reader)
   const update = usePreferences((s) => s.update)
@@ -95,10 +97,20 @@ export function TextSettingsSheet({
       </div>
 
       {fixedLayout ? (
-        <p className={styles.emptyNote}>
-          This book has a fixed layout, so its fonts and spacing can’t be changed. The theme still
-          applies to the space around the pages.
-        </p>
+        <>
+          {pdf && (
+            <Switch
+              label="Dark pages"
+              hint="In the dark themes. Pictures change colour too."
+              checked={reader.darkPdf}
+              onChange={(darkPdf) => update({ reader: { darkPdf } })}
+            />
+          )}
+          <p className={styles.emptyNote}>
+            This book has a fixed layout, so its fonts and spacing can’t be changed.
+            {!pdf && ' The theme still applies to the space around the pages.'}
+          </p>
+        </>
       ) : (
         <>
           <div className={styles.sheetSection}>

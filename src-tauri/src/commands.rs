@@ -20,11 +20,11 @@ use crate::library::fingerprint;
 use crate::lookup::{self, Candidate, FoundDetails};
 use crate::settings::clean_device_name;
 use crate::state::AppState;
-use crate::store::DevicePosition;
 use crate::store::model::{
     self, Annotation, BookRecord, COVER_FIELD, Profile, Progress, Resurfaced, Session, Shelf,
     Stamped, YearlyGoal,
 };
+use crate::store::{DevicePosition, Store};
 use crate::sync::SyncStatus;
 
 /// Runs blocking work on the blocking thread pool.
@@ -176,15 +176,29 @@ pub async fn list_elsewhere_books(app: AppHandle) -> Result<Vec<ElsewhereBook>> 
             .into_iter()
             .map(|b| b.fingerprint)
             .collect();
-        let records: HashMap<String, BookRecord> = library
-            .store
-            .books()
-            .into_iter()
-            .map(|r| (r.fingerprint.clone(), r))
-            .collect();
+        let records = records_by_fingerprint(&library.store);
         Ok(cards::elsewhere(&library.store, &local, &records))
     })
     .await
+}
+
+/// The books devices used to have and have reading data for, from their cards (`cards`).
+#[tauri::command]
+pub async fn list_former_books(app: AppHandle) -> Result<Vec<BookEntry>> {
+    blocking(&app, |state| {
+        let library = state.library()?;
+        let records = records_by_fingerprint(&library.store);
+        Ok(cards::former(&library.store, &records))
+    })
+    .await
+}
+
+fn records_by_fingerprint(store: &Store) -> HashMap<String, BookRecord> {
+    store
+        .books()
+        .into_iter()
+        .map(|r| (r.fingerprint.clone(), r))
+        .collect()
 }
 
 /// Some books, for refreshing them after another device edited their details. Books that aren't
@@ -649,6 +663,8 @@ pub struct AnnotationInput {
     name: Option<String>,
     chapter: Option<String>,
     fraction: Option<f64>,
+    /// When it was made, if that was in another copy of the book.
+    created_at: Option<i64>,
 }
 
 impl AnnotationInput {
@@ -695,7 +711,10 @@ pub async fn put_annotation(
             .find(|a| a.id == annotation.id);
         store.update_book(&fingerprint, |record| {
             let updated_at = stamp_after(existing.as_ref().map(|a| a.updated_at));
-            let created_at = existing.as_ref().map_or(updated_at, |a| a.created_at);
+            let created_at = existing.as_ref().map_or_else(
+                || annotation.created_at.unwrap_or(updated_at).min(updated_at),
+                |a| a.created_at,
+            );
             let note = annotation
                 .note
                 .map(|n| model::limit_text(&n, 20_000))
@@ -969,6 +988,7 @@ mod tests {
             name: None,
             chapter: None,
             fraction: Some(0.5),
+            created_at: None,
         }
     }
 

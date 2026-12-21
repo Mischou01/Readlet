@@ -24,6 +24,8 @@ interface ReaderToolbarProps {
    */
   bookmarksAdded: number
   readingAloud: boolean
+  /** Comics have none, so they can't be searched or read aloud. */
+  hasText: boolean
   onBack: () => void
   onSheet: (sheet: ReaderSheet) => void
   onToggleBookmark: () => void
@@ -37,7 +39,7 @@ interface ReaderToolbarProps {
  * thumb.
  */
 export function ReaderToolbar(props: ReaderToolbarProps) {
-  const { title, chapter, hidden, sheet, bookmarked, bookmarksAdded, readingAloud } = props
+  const { title, chapter, hidden, sheet, bookmarked, bookmarksAdded, readingAloud, hasText } = props
   const phone = usePhoneLayout()
   const toggle = (s: ReaderSheet) => () => props.onSheet(s)
   const contentsIcon = useRef<HTMLSpanElement>(null)
@@ -81,25 +83,29 @@ export function ReaderToolbar(props: ReaderToolbarProps) {
           <List size={19} strokeWidth={1.8} aria-hidden="true" />
         </motion.span>
       </IconButton>
-      <IconButton
-        label="Search in book"
-        aria-pressed={sheet === 'search'}
-        onClick={toggle('search')}
-      >
-        <Search size={19} strokeWidth={1.8} aria-hidden="true" />
-      </IconButton>
+      {hasText && (
+        <IconButton
+          label="Search in book"
+          aria-pressed={sheet === 'search'}
+          onClick={toggle('search')}
+        >
+          <Search size={19} strokeWidth={1.8} aria-hidden="true" />
+        </IconButton>
+      )}
       <IconButton label="Text settings" aria-pressed={sheet === 'text'} onClick={toggle('text')}>
         <span className={styles.aa} aria-hidden="true">
           Aa
         </span>
       </IconButton>
-      <IconButton
-        label={readingAloud ? 'Stop reading aloud' : 'Read aloud'}
-        aria-pressed={readingAloud}
-        onClick={props.onReadAloud}
-      >
-        <Volume2 size={19} strokeWidth={1.8} aria-hidden="true" />
-      </IconButton>
+      {hasText && (
+        <IconButton
+          label={readingAloud ? 'Stop reading aloud' : 'Read aloud'}
+          aria-pressed={readingAloud}
+          onClick={props.onReadAloud}
+        >
+          <Volume2 size={19} strokeWidth={1.8} aria-hidden="true" />
+        </IconButton>
+      )}
     </>
   )
   const flight = !phone && bookmarksAdded > 0 && (

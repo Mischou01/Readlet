@@ -52,6 +52,7 @@ declare module 'foliate-js/view.js' {
     getCover?(): Blob | null | undefined | Promise<Blob | null | undefined>
     destroy?(): void
     isExternal?(href: string): boolean
+    splitTOCHref?(href: string): unknown
     /**
      * Fires `load` ({ type, isScript, allow }) before a resource loads and `data`
      * ({ data, type, name }) before it's turned into a blob URL; handlers may change `allow`/`data`.
@@ -91,12 +92,18 @@ declare module 'foliate-js/view.js' {
     goTo?(target: { index: number; anchor?: (doc: Document) => Range | Element }): Promise<void>
     next(): Promise<void>
     prev(): Promise<void>
+    /** Goes to the next section's start. Fixed layouts don't have it. */
+    nextSection?(): Promise<void>
     readonly heads?: HTMLElement[]
     readonly feet?: HTMLElement[]
     /** Paginated text only: the screen showing, counting a blank one before the section. */
     readonly page?: number
     /** Paginated text only: screens in the section, plus a blank one at each end. */
     readonly pages?: number
+    /** Text only: what's showing of the section, and the section's length, in px. */
+    readonly start?: number
+    readonly end?: number
+    readonly viewSize?: number
   }
 
   export interface TTS {
@@ -135,6 +142,7 @@ declare module 'foliate-js/view.js' {
     goRight(): Promise<void>
     getCFI(index: number, range?: Range): string
     getSectionFractions(): number[]
+    getProgressOf(index: number, range?: Range): { tocItem?: TocItem | null }
     getTOCItemOf(target: string): Promise<TocItem | null | undefined>
     addAnnotation(
       annotation: { value: string; color?: string; kind?: string },
@@ -153,9 +161,11 @@ declare module 'foliate-js/view.js' {
     }): AsyncGenerator<SearchResult>
     clearSearch(): void
     initTTS(granularity?: 'word' | 'sentence', highlight?: (range: Range) => void): Promise<void>
+    /** PDFs look links up in the file, so theirs is a promise. */
     resolveNavigation(
       target: string | number,
     ): { index: number; anchor?: (doc: Document) => Range | Element } | undefined
+    language?: { canonical?: string }
   }
 
   export class ResponseError extends Error {}
@@ -180,6 +190,22 @@ declare module 'foliate-js/epubcfi.js' {
   export function compare(a: string, b: string): number
   export function collapse(cfi: string, toEnd?: boolean): string
   export function parse(cfi: string): unknown
+  export function fromRange(range: Range): string
+  export function toRange(doc: Document, parts: unknown): Range
+}
+
+declare module 'foliate-js/text-walker.js' {
+  export const textWalker: unknown
+}
+
+declare module 'foliate-js/tts.js' {
+  import type { TTS as SpokenText } from 'foliate-js/view.js'
+  export const TTS: new (
+    doc: Document,
+    walker: unknown,
+    highlight: (range: Range) => void,
+    granularity: 'word' | 'sentence',
+  ) => SpokenText
 }
 
 declare module 'foliate-js/footnotes.js' {

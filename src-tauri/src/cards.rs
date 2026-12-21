@@ -45,6 +45,10 @@ pub struct BookCard {
 pub struct Catalog<T> {
     #[serde(default = "BTreeMap::new")]
     pub books: BTreeMap<String, T>,
+    /// The cards of books this device no longer has but has reading data for: without them, what
+    /// was read and highlighted has no name to find it by when another edition turns up.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub former: BTreeMap<String, Value>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -53,6 +57,7 @@ impl<T> Default for Catalog<T> {
     fn default() -> Self {
         Self {
             books: BTreeMap::new(),
+            former: BTreeMap::new(),
             extra: Map::new(),
         }
     }
@@ -88,6 +93,51 @@ fn card_of(entry: &BookEntry, cover: Option<i64>) -> BookCard {
     }
 }
 
+/// The cards of books that were in `previous` and aren't in the library any more.
+fn former_cards(
+    previous: &Catalog<BookCard>,
+    books: &[BookEntry],
+    records: &HashMap<String, BookRecord>,
+) -> BTreeMap<String, Value> {
+    let current: HashSet<&str> = books.iter().map(|b| b.fingerprint.as_str()).collect();
+    let mut former = previous.former.clone();
+    for (fp, card) in &previous.books {
+        let card = BookCard {
+            cover: None,
+            ..card.clone()
+        };
+        if let Ok(card) = serde_json::to_value(card) {
+            former.insert(fp.clone(), card);
+        }
+    }
+    former.retain(|fp, _| {
+        !current.contains(fp.as_str()) && records.get(fp).is_some_and(has_reading_data)
+    });
+    former
+}
+
+/// The books devices used to have, this one included, with the reader's edits applied.
+pub fn former(store: &Store, records: &HashMap<String, BookRecord>) -> Vec<BookEntry> {
+    let own = store.own_catalog::<Catalog<Value>>();
+    let others = store.other_catalogs::<Catalog<Value>>();
+    let mut found: BTreeMap<String, BookEntry> = BTreeMap::new();
+    for (fp, card) in own
+        .into_iter()
+        .chain(others.into_iter().map(|(_, catalog)| catalog))
+        .flat_map(|catalog| catalog.former)
+        .filter(|(fp, _)| fingerprint::is_valid(fp))
+    {
+        if let Ok(card) = serde_json::from_value::<BookCard>(card) {
+            let mut entry = entry_of(&fp, card);
+            if let Some(record) = records.get(&fp) {
+                entry = entry.with_edits(record);
+            }
+            found.entry(fp).or_insert(entry);
+        }
+    }
+    found.into_values().collect()
+}
+
 /// Rewrites this device's catalog from its books (`books`, as the index has them, without
 /// edits) and the covers it shares. Returns whether anything changed.
 pub fn refresh_own(
@@ -101,6 +151,7 @@ pub fn refresh_own(
     let mut shared = HashSet::new();
     let mut catalog = Catalog {
         books: BTreeMap::new(),
+        former: former_cards(&previous, books, records),
         extra: previous.extra.clone(),
     };
     // DRM-locked books can't be read anywhere, so there's nothing to show of them elsewhere.
@@ -296,6 +347,31 @@ mod tests {
         // Not read any more (its reading data was removed): its cover goes too.
         refresh_own(&phone, &[dune], &HashMap::new(), &covers_dir).unwrap();
         assert!(phone.own_card_fingerprints().is_empty());
+    }
+
+    #[test]
+    fn a_book_that_is_gone_keeps_its_name_while_it_has_reading_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let laptop = Store::open(dir.path(), LAPTOP, "Laptop").unwrap();
+        let phone = Store::open(dir.path(), PHONE, "Pixel 8").unwrap();
+        let covers = dir.path().join("cache");
+        let records = HashMap::from([(DUNE.to_owned(), reading(DUNE))]);
+        let both = [book(DUNE, "Dune"), book(EMMA, "Emma")];
+        refresh_own(&phone, &both, &records, &covers).unwrap();
+        assert!(former(&phone, &records).is_empty());
+
+        refresh_own(&phone, &[], &records, &covers).unwrap();
+        // It stays through later scans, and the other devices see it too.
+        assert!(!refresh_own(&phone, &[], &records, &covers).unwrap());
+        for store in [&phone, &laptop] {
+            let gone = former(store, &records);
+            assert_eq!(gone.len(), 1, "Emma was never read");
+            assert_eq!(gone[0].metadata.title.as_deref(), Some("Dune"));
+        }
+        assert!(elsewhere(&laptop, &HashSet::new(), &records).is_empty());
+
+        refresh_own(&phone, &both, &records, &covers).unwrap();
+        assert!(former(&phone, &records).is_empty(), "it came back");
     }
 
     #[test]

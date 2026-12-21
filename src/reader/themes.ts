@@ -124,6 +124,16 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`
 }
 
+/**
+ * Turns a white page into the theme's background shade, and its black text light, keeping hues.
+ * Null for the light themes.
+ */
+export function darkPageFilter(theme: ReadingTheme): string | null {
+  if (!theme.dark) return null
+  const [r, g, b] = hexToRgb(theme.bg)
+  return `invert(${(1 - (r + g + b) / 765).toFixed(2)}) hue-rotate(180deg)`
+}
+
 /** The aura as a soft gradient laid over glass (toolbar, sheets, read-aloud bar). */
 export function auraTint(palette: Palette, dark: boolean, angle = 100): string {
   const [a, b, c] = dark ? palette.dark : palette.light

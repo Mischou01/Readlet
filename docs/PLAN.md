@@ -23,6 +23,7 @@ This is the living plan. Update **Status** and the **Decisions log** whenever ei
 | M8 Android | **done, in use on a phone**: phone layout, touch, back gesture, All files access, read-aloud with lock-screen controls, catch-up on resume, keeping the screen on, volume-key page turns, signed APK in CI, home-screen widgets (§12) |
 | Sync (2026-10-25) | **kDrive done**: reading data through a kDrive folder with a personal API token in the system keyring; Google Drive next |
 | Library and reading extras (2026-10-24) | **done**: book details, deleting books, series grouping, zoom and view lock for PDFs and comics (§6, D23–D26). Checked in Chromium at desktop and phone sizes with a mocked core; not yet on a phone or in WebKitGTK |
+| 0.1.2 (2026-12-21) | **done**: PDFs can be searched, read aloud to the end and shown dark; swipes and the wheel turn their pages; scrolled text goes on past a chapter's end; highlights move to a new edition; opening a book no longer hides another device's place (D28–D31). Checked in Chromium at desktop and phone sizes with a mocked core; not yet on a phone or in WebKitGTK |
 
 Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 
@@ -36,9 +37,9 @@ Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 - Book security, with an adversarial EPUB: scripts, inline handlers, forms, frames and remote
   images are all blocked
 
-Automated: 132 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
+Automated: 136 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
 its merge rules, sync, `book://`, the SSIP client, the Android events, the aura, covers, settings
-and command validation) and 137 Vitest tests (library model and series, highlights and Markdown
+and command validation) and 160 Vitest tests (library model and series, highlights and Markdown
 export, stats, resurfacing, TOC labels, CSP, zoom, selections, jumps, widgets, formatting).
 CI runs both on every push.
 
@@ -54,7 +55,7 @@ Not yet measured against the milestone criteria:
 1. Try a real install on Fedora (`bun tauri build`, then install the RPM) and run through the
    unchecked criteria above.
 2. Piper voices (open question 3), then offline dictionaries.
-3. Windows builds; re-anchoring highlights when a book is replaced by a new edition.
+3. Windows builds.
 4. Sync through Google Drive, after kDrive.
 5. Finding books online and filling in book details: research, recommendations and open
    decisions are in [ONLINE.md](ONLINE.md).
@@ -135,7 +136,12 @@ Non-goals:
   - sessions: concatenated
   - goals: the newest wins; replaced yearly goals are kept in `goalHistory`
 - A highlight is stored as an EPUB CFI (from foliate-js) plus its text. If a book is replaced by a
-  new edition, the text lets Readlet try to re-anchor it (best effort).
+  new edition, the text lets Readlet find it again there (D30).
+- `catalog.json` holds the cards of a device's books, so the others can show them. Books that are
+  gone but have reading data stay in its `former` part, which is how a new edition finds the
+  highlights made in the old one.
+- A device's own file that can't be parsed is renamed to `….damaged-<time>` before a new one is
+  written, never overwritten.
 - Per-device UI settings (theme, fonts) live in the app config dir, not in the book folder.
 - Deleting the SQLite index is safe: Readlet rebuilds it from the folder.
 
@@ -270,6 +276,9 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 - Highlights in five colours, with notes
 - In-book search. foliate-js search is slow, so results stream in.
 - Footnote popovers
+- PDF pages turn dark in the dark themes, unless that's switched off (D29)
+- Highlights, notes and bookmarks from another copy of a book, offered when this one is opened
+  (D30)
 - Dictionary lookup: Wiktionary online, which sends the word to Wikimedia; offline StarDict
   dictionaries via foliate-js `dict.js`
 - Keyboard, mouse wheel and touchpad
@@ -359,6 +368,10 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D25 | The view lock is offered only while zoomed in: it stops sideways panning and pinching, and keeps the column across page turns | User, 2026-10-24 |
 | D26 | Android keeps the screen on while reading (`FLAG_KEEP_SCREEN_ON`) until a set time after the last page turn or tap: System, 5, 10 (default) or 30 minutes. Volume keys turn pages when the setting is on, except while reading aloud, when they set the volume | User, 2026-10-24 |
 | D27 | Stats can show any year with reading. The year picker is the line above the headline, and appears once there are two years to choose from. A past year keeps the yearly goal it ended with (goals carry over until changed), shows its longest streak instead of the current one, and leaves out “This week” | User, 2026-12-12 |
+| D28 | Opening a book or laying it out again doesn't save the position; only a move by the reader does. The newest position wins across devices, so saving on opening could hide a newer one that hadn't arrived yet | 2026-12-21 |
+| D29 | Dark PDF pages are a CSS filter (invert, then turn the hue back), on by default in the dark themes. Pictures are inverted too, so there's a switch | User asked for dark pages, 2026-12-21 |
+| D30 | Highlights move to another copy only when the reader accepts, matched by title and author, then by the passage's text. They're copied, so the old copy keeps its own. Offered up to three times, and only while the new copy has none | User asked for the feature, 2026-12-21 |
+| D31 | Search, read-aloud and matching use a document built from a PDF page's text rather than the drawn page, which comes and goes. It has the same elements, so positions (CFIs) fit both | 2026-12-21 |
 
 ## 10. Open questions
 

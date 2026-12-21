@@ -95,6 +95,7 @@ pub fn run() {
             commands::list_books,
             commands::get_books,
             commands::list_elsewhere_books,
+            commands::list_former_books,
             commands::books_needing_metadata,
             commands::share_books,
             commands::set_book_metadata,

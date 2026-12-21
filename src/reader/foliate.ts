@@ -8,6 +8,7 @@ import {
   type Contributor,
   type LanguageMap,
   type Section,
+  type TTS,
   type View,
 } from 'foliate-js/view.js'
 import { Overlayer } from 'foliate-js/overlayer.js'
@@ -15,10 +16,19 @@ import { collapse as collapseCFI, compare as compareCFI } from 'foliate-js/epubc
 import { FootnoteHandler } from 'foliate-js/footnotes.js'
 import { htmlToText, guessFromFileName } from '../lib/text'
 import { injectCsp } from './csp'
+import { pdfTextDocument, type PdfTextItem } from './pdfText'
 import type { BookEntry, BookFormat, BookMetadata } from '../lib/types'
 import { bookUrl } from '../lib/urls'
 
-export type { Book, Location, SearchExcerpt, SearchResult, TocItem, View } from 'foliate-js/view.js'
+export type {
+  Book,
+  Location,
+  SearchExcerpt,
+  SearchResult,
+  TocItem,
+  TTS,
+  View,
+} from 'foliate-js/view.js'
 export { collapseCFI, compareCFI, FootnoteHandler, Overlayer }
 
 const EXTENSIONS: Record<BookFormat, string> = {
@@ -78,14 +88,80 @@ let pdfWorker: Worker | undefined
  * Readlet starts the pdf.js worker itself rather than letting pdf.js load its own script, so the
  * polyfills pdf.js needs can run there first. One worker serves every PDF.
  */
-async function preparePdfjs() {
+async function loadPdfjs() {
   await import('./pdfjsPolyfills')
-  await import('foliate-js/pdf.js')
+  const { makePDF } = await import('foliate-js/pdf.js')
   pdfWorker ??= new Worker(new URL('./pdfWorker.ts', import.meta.url), { type: 'module' })
-  const { pdfjsLib } = globalThis as unknown as {
-    pdfjsLib: { GlobalWorkerOptions: { workerPort: Worker | null } }
-  }
+  const { pdfjsLib } = globalThis as unknown as { pdfjsLib: PdfjsLib }
   pdfjsLib.GlobalWorkerOptions.workerPort = pdfWorker
+  return { makePDF, pdfjsLib }
+}
+
+interface PdfFile {
+  getPage(number: number): Promise<{ getTextContent(): Promise<{ items: PdfTextItem[] }> }>
+}
+
+interface PdfjsLib {
+  GlobalWorkerOptions: { workerPort: Worker | null }
+  getDocument(source: unknown): { promise: Promise<PdfFile> }
+}
+
+/**
+ * Opens a PDF with foliate's adapter, which draws pages but gives no way to their text: search
+ * and read-aloud need each section's `createDocument`, as other formats have. The adapter keeps
+ * the opened file to itself, so it's caught on its way from pdf.js.
+ */
+async function makePdfBook(file: File): Promise<Book> {
+  const { makePDF, pdfjsLib } = await loadPdfjs()
+  const { getDocument } = pdfjsLib
+  let opened: Promise<PdfFile> | undefined
+  pdfjsLib.getDocument = (source) => {
+    const task = getDocument(source)
+    opened = task.promise
+    return task
+  }
+  // makePDF() asks for the file before it first waits, so no other book's can be caught.
+  const making = makePDF(file)
+  pdfjsLib.getDocument = getDocument
+  const book = await making
+  const pdf = await opened
+  if (pdf) {
+    const language = bookLanguage(book)
+    // A search asks for a page twice in a row: for its matches, then for their chapter.
+    let last: { index: number; doc: Promise<Document> } | undefined
+    const textOf = async (index: number) => {
+      const page = await pdf.getPage(index + 1)
+      return pdfTextDocument((await page.getTextContent()).items, language)
+    }
+    for (const [index, section] of book.sections.entries()) {
+      section.createDocument = () => {
+        if (last?.index !== index) last = { index, doc: textOf(index) }
+        return last.doc
+      }
+    }
+  }
+  // An entry in the contents may lead nowhere, or to a web page: that isn't a reason to fail.
+  const splitHref = book.splitTOCHref?.bind(book)
+  if (splitHref) {
+    book.splitTOCHref = async (href) => {
+      try {
+        return await splitHref(href)
+      } catch {
+        return []
+      }
+    }
+  }
+  drawPdfPagesInTurn(book)
+  return book
+}
+
+/** The book's language as a valid tag; English when it doesn't say. */
+function bookLanguage(book: Book): string {
+  try {
+    return Intl.getCanonicalLocales(firstString(book.metadata?.language))[0] ?? 'en'
+  } catch {
+    return 'en'
+  }
 }
 
 async function isPdf(file: Blob): Promise<boolean> {
@@ -141,10 +217,7 @@ function drawPdfPagesInTurn(book: Book) {
 
 export async function loadBook(file: File): Promise<Book> {
   try {
-    const pdf = await isPdf(file)
-    if (pdf) await preparePdfjs()
-    const book = await makeBook(file)
-    if (pdf) drawPdfPagesInTurn(book)
+    const book = (await isPdf(file)) ? await makePdfBook(file) : await makeBook(file)
     harden(book)
     return book
   } catch (e) {
@@ -159,6 +232,15 @@ export async function loadBook(file: File): Promise<Book> {
 export function createView(): View {
   // Registers <foliate-view> as a side effect of importing view.js above.
   return document.createElement('foliate-view') as View
+}
+
+/** Splits a document into paragraphs and sentences to be read aloud. */
+export async function createTts(doc: Document, highlight: (range: Range) => void): Promise<TTS> {
+  const [{ TTS }, { textWalker }] = await Promise.all([
+    import('foliate-js/tts.js'),
+    import('foliate-js/text-walker.js'),
+  ])
+  return new TTS(doc, textWalker, highlight, 'sentence')
 }
 
 // -- Metadata ----------------------------------------------------------------------------------

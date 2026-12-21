@@ -122,6 +122,67 @@ describe('reading a selected passage aloud', () => {
   })
 })
 
+describe('reading a book of pages aloud', () => {
+  /** Pages of one paragraph each; the chapter ends after the second. */
+  function setUpPages(pages: string[]) {
+    let page = 0
+    let read = false
+    const handle = {
+      current: {
+        markSpeaking: vi.fn(),
+        view: () => null,
+        speakFrom: async () => ((read = true), pages[page]),
+        spokenText: async () => ({
+          start: () => ((read = true), pages[page]),
+          next: () => (read ? undefined : pages[page]),
+        }),
+        nextSpokenSection: async () => {
+          if (page + 1 >= pages.length) return false
+          page += 1
+          read = false
+          return true
+        },
+        endsChapter: () => page === 1,
+      } as unknown as BookViewHandle,
+    }
+    const onEnded = vi.fn()
+    const book = { fingerprint: 'f'.repeat(32), title: 'Walden', chapter: null }
+    const hook = renderHook(() =>
+      useReadAloud({ handle, active: true, language: 'en', accent: '#336699', book, onEnded }),
+    )
+    return { hook, onEnded }
+  }
+  const pages = ['<speak>One</speak>', '<speak>Two</speak>', '<speak>Three</speak>']
+
+  it('goes on from page to page until the end of the book', async () => {
+    const { hook, onEnded } = setUpPages(pages)
+    await settle()
+    act(() => hook.result.current.toggle())
+    await settle()
+    for (const message of [1, 2, 3]) {
+      expect(tts.spoken).toEqual(pages.slice(0, message))
+      send({ kind: 'end', message })
+      await settle()
+    }
+    expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops at the end of the chapter rather than of the page', async () => {
+    const { hook, onEnded } = setUpPages(pages)
+    await settle()
+    while (hook.result.current.sleep !== 'chapter') act(() => hook.result.current.cycleSleep())
+    act(() => hook.result.current.toggle())
+    await settle()
+    send({ kind: 'end', message: 1 })
+    await settle()
+    expect(onEnded).not.toHaveBeenCalled()
+    send({ kind: 'end', message: 2 })
+    await settle()
+    expect(tts.spoken).toEqual(pages.slice(0, 2))
+    expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('pausing', () => {
   it('stops speaking at once and picks up at the sentence it was on', async () => {
     const { hook, range, onEnded } = setUp()

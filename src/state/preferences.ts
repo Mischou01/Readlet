@@ -33,6 +33,8 @@ export interface ReaderPreferences {
   screenOnMinutes: ScreenOnMinutes
   /** Android: the volume keys turn pages. */
   volumeKeys: boolean
+  /** PDF pages turn dark in the dark themes. */
+  darkPdf: boolean
 }
 
 export interface Preferences {
@@ -77,6 +79,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
     animatePages: true,
     screenOnMinutes: 10,
     volumeKeys: false,
+    darkPdf: true,
   },
   readAloud: { rate: 1, voice: null },
   onlineDictionary: null,
@@ -135,6 +138,7 @@ export function normalizePreferences(raw: unknown): Preferences {
         ? (reader.screenOnMinutes as ScreenOnMinutes)
         : d.reader.screenOnMinutes,
       volumeKeys: bool(reader.volumeKeys, d.reader.volumeKeys),
+      darkPdf: bool(reader.darkPdf, d.reader.darkPdf),
     },
     readAloud: {
       rate: num(aloud.rate, 0.5, 2, d.readAloud.rate),

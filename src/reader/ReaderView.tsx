@@ -58,9 +58,10 @@ import { readingCss } from './readingStyles'
 import styles from './reader.module.css'
 import { SearchSheet } from './SearchSheet'
 import { TextSettingsSheet } from './TextSettingsSheet'
-import { readerChromeVars, resolveReadingTheme, withAlpha } from './themes'
+import { darkPageFilter, readerChromeVars, resolveReadingTheme, withAlpha } from './themes'
 import { useDevicePositions } from './devicePositions'
 import { useBookPace } from './useBookPace'
+import { useOtherCopy } from './useOtherCopy'
 import { useReadAloud } from './useReadAloud'
 import { useReaderControls } from './useReaderControls'
 import { ZoomBar } from './ZoomBar'
@@ -218,13 +219,17 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
       .then(putRecord, (e) => console.warn('loading reading data failed', e))
   }, [fingerprint, record, putRecord])
 
-  // Where to open: captured once, when the reading data first arrives.
-  const [initialLocation, setInitialLocation] = useState<string | null | undefined>(() =>
-    record ? (target ?? record.progress?.cfi ?? null) : undefined,
-  )
-  if (initialLocation === undefined && record)
-    setInitialLocation(target ?? record.progress?.cfi ?? null)
+  // Where to open: captured once, when the reading data first arrives, with when that place was
+  // saved.
+  const openingAt = (r: BookRecord) => ({
+    location: target ?? r.progress?.cfi ?? null,
+    savedAt: r.progress?.updatedAt ?? 0,
+  })
+  const [initial, setInitial] = useState(() => (record ? openingAt(record) : undefined))
+  if (!initial && record) setInitial(openingAt(record))
   const [fixedLayout, setFixedLayout] = useState(false)
+  /** Comics are pictures: there's nothing to search or read aloud. */
+  const hasText = entry?.format !== 'cbz'
   /** Where the chapters start, for the progress bar; known once the book is on screen. */
   const [chapterMarks, setChapterMarks] = useState<ChapterMark[]>([])
 
@@ -276,12 +281,17 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   const statusChecked = useRef(false)
   /** When the reader last moved in the book here, to tell news from other devices from old. */
   const movedAt = useRef(0)
+  /** When the book came on screen here (0 until then). */
+  const openedAt = useRef(0)
   const onRelocate = useCallback(
     (loc: Location, pages: SectionPages | null, reason: string | undefined) => {
       // While a section is still being laid out, foliate can report a position with no fraction;
       // the real one follows. Saving it would store NaN as the progress.
       if (!Number.isFinite(loc.fraction)) return
-      movedAt.current = Date.now()
+      // Opening the book or laying it out again isn't reading. Saving the position then would make
+      // it the newest, and hide one from another device that's still on its way.
+      const moved = openedAt.current > 0 && reason !== 'anchor'
+      if (moved) movedAt.current = Date.now()
       setLocation(loc)
       setSectionPages(pages)
       // A tap on a touch screen settles the page where it is, which foliate reports as a turn.
@@ -291,7 +301,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
       lastPage.current = loc.cfi
       setJump((state) => relocated(state, loc.cfi, turned))
       const label = chapterLabel(tocRef.current, loc.tocItem)
-      if (loc.cfi) {
+      if (loc.cfi && moved) {
         pendingProgress.current = { cfi: loc.cfi, fraction: loc.fraction, label }
         saveProgressSoon()
       }
@@ -316,7 +326,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
         statusChecked.current = true
         void useLibrary.getState().setStatus(fingerprint, 'reading')
       }
-      if (loc.fraction >= FINISHED_FRACTION && status !== 'finished') {
+      if (moved && loc.fraction >= FINISHED_FRACTION && status !== 'finished') {
         void useLibrary
           .getState()
           .setStatus(fingerprint, 'finished')
@@ -360,10 +370,28 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
     fingerprint,
     shown: location !== null,
     target,
-    current: () => ({ fraction: locationRef.current?.fraction ?? 0, movedAt: movedAt.current }),
+    current: () => ({
+      fraction: locationRef.current?.fraction ?? 0,
+      movedAt: movedAt.current,
+      openedAt: openedAt.current,
+      savedAt: initial?.savedAt ?? 0,
+    }),
     goTo: (cfi) => {
       markJump()
       void handle.current?.goTo(cfi)
+    },
+  })
+
+  // Highlights made in another copy of this book, such as the edition this file replaced.
+  useOtherCopy({
+    fingerprint,
+    ready,
+    handle,
+    tocRef,
+    putRecord,
+    onPlace: (fraction) => {
+      markJump()
+      void handle.current?.goToFraction(fraction)
     },
   })
 
@@ -738,7 +766,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
     const mod = e.ctrlKey || e.metaKey
     if (mod && e.key.toLowerCase() === 'f') {
       e.preventDefault()
-      setSheet('search')
+      if (hasText) setSheet('search')
       return
     }
     // Ctrl + and Ctrl − zoom page-based books; Ctrl 0 fits the page again.
@@ -768,12 +796,12 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
       case 'ArrowDown':
         // Scrolled, the arrows scroll a few lines, wherever the focus is (the page's own scrolling
         // only answers them once it's been clicked).
-        if (readerPrefs.scrolled && e.key === 'ArrowDown') h.scrollBy(ARROW_SCROLL_PX)
+        if (readerPrefs.scrolled && e.key === 'ArrowDown') h.scrollBy(ARROW_SCROLL_PX, !e.repeat)
         else h.next()
         break
       case 'PageUp':
       case 'ArrowUp':
-        if (readerPrefs.scrolled && e.key === 'ArrowUp') h.scrollBy(-ARROW_SCROLL_PX)
+        if (readerPrefs.scrolled && e.key === 'ArrowUp') h.scrollBy(-ARROW_SCROLL_PX, !e.repeat)
         else h.prev()
         break
       case ' ':
@@ -901,23 +929,26 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
     >
       {readingAloud && <AuraField placement="bottom" />}
       <div className={styles.book}>
-        {open.status === 'ready' && initialLocation !== undefined && (
+        {open.status === 'ready' && initial && (
           <BookView
             ref={handle}
             book={open.book}
-            initialLocation={initialLocation}
+            initialLocation={initial.location}
             styles={css}
             layout={layout}
             highlights={highlightMarks}
             dark={theme.dark}
             onReady={(info) => {
+              openedAt.current = Date.now()
               setFixedLayout(info.fixedLayout)
-              setChapterMarks(
-                (handle.current?.chapterStarts() ?? []).map((c) => ({
-                  fraction: c.fraction,
-                  label: chapterLabel(tocRef.current, c.item) ?? '',
-                  top: c.depth === 0,
-                })),
+              void handle.current?.chapterStarts().then((starts) =>
+                setChapterMarks(
+                  starts.map((c) => ({
+                    fraction: c.fraction,
+                    label: chapterLabel(tocRef.current, c.item) ?? '',
+                    top: c.depth === 0,
+                  })),
+                ),
               )
               setReady(true)
               endOpening()
@@ -957,6 +988,9 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
             onPointerMove={showChrome}
             onTap={onTap}
             onKeyDown={(e) => onKey.current(e)}
+            pageFilter={
+              entry?.format === 'pdf' && readerPrefs.darkPdf ? darkPageFilter(theme) : null
+            }
             zoom={zoom}
             viewLocked={viewLocked}
             onZoomInfo={onZoomInfo}
@@ -1036,6 +1070,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
           bookmarked={pageBookmarks.length > 0}
           bookmarksAdded={bookmarksAdded}
           readingAloud={readingAloud}
+          hasText={hasText}
           onBack={() => navigate({ name: 'library' })}
           onSheet={(s) => setSheet((current) => (current === s ? null : s))}
           onToggleBookmark={() => void toggleBookmark('toolbar')}
@@ -1087,7 +1122,12 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
 
       <AnimatePresence>
         {sheet === 'text' && (
-          <TextSettingsSheet key="text" onClose={() => setSheet(null)} fixedLayout={fixedLayout} />
+          <TextSettingsSheet
+            key="text"
+            onClose={() => setSheet(null)}
+            fixedLayout={fixedLayout}
+            pdf={entry?.format === 'pdf'}
+          />
         )}
         {sheet === 'contents' && (
           <ContentsSheet
