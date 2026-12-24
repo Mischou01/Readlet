@@ -12,6 +12,7 @@ import {
   type Appearance,
   type ScreenOnMinutes,
 } from '../state/preferences'
+import { DictionarySection } from './DictionarySection'
 import styles from './settings.module.css'
 import { SyncSection } from './SyncSection'
 
@@ -110,21 +111,17 @@ export function SettingsSheet() {
           </section>
         )}
 
-        <section>
-          <FieldLabel>Dictionary</FieldLabel>
-          <Switch
-            label="Look up words on Wiktionary"
-            hint="Sends the word you look up to Wikimedia. Finding a book’s details sends its title, author or ISBN to Open Library, and only when you ask."
-            checked={prefs.onlineDictionary === true}
-            onChange={(onlineDictionary) => update({ onlineDictionary })}
-          />
-        </section>
+        <DictionarySection />
 
         <section className={styles.about}>
           <FieldLabel>About</FieldLabel>
           <p>
             Readlet {info?.version} on {info?.deviceName}. Free software under the GNU GPL, version
             3 or later. Books are rendered by foliate-js.
+          </p>
+          <p>
+            Dictionaries: Open English WordNet 2026, based on Princeton WordNet (CC BY 4.0), and
+            definitions by the authors of Wiktionary (CC BY-SA 4.0), extracted by wiktextract.
           </p>
         </section>
       </div>

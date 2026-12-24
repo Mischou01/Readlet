@@ -33,6 +33,8 @@ uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
 # Finding book details and free books online (src/net.rs): blocking, with rustls, so no OpenSSL.
 ureq = "3.5"
+# Unpacking dictionaries (src/dictionary); Tauri already brings it.
+brotli-decompressor = "6"
 # Reading Project Gutenberg's OPDS catalogue (src/catalog.rs), and SSML on Android.
 quick-xml = "0.42"
 

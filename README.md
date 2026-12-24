@@ -13,7 +13,9 @@ E-reader for Linux and Android. Built with Tauri 2, React and
 - Formats: EPUB, MOBI, AZW3, FB2, CBZ and PDF (experimental); no DRM support
 - Paginated or scrolled reader, two-page spreads, table of contents, in-book search, four themes,
   adjustable fonts and spacing
-- Highlights in five colours, notes, bookmarks, Wiktionary lookup, Markdown export
+- Highlights in five colours, notes, bookmarks, Markdown export
+- Definitions without the internet: English comes with the app, fuller English and German
+  dictionaries can be downloaded; with links to Wiktionary and Wikipedia
 - Reading stats: time, streaks, speed and goals
 - Sync of reading data through kDrive: your place, highlights, notes and stats on every device,
   and the books you read elsewhere shown even where their file isn't, with a button to get them
@@ -40,8 +42,9 @@ trash once it has arrived. Book files are never modified: edited details and cho
 stored in `.readlet/` too. Books are identified by a content fingerprint, so renaming or moving a
 file keeps its data. The SQLite index in the app data directory is a cache and can be rebuilt from the folder.
 
-Readlet only goes online when asked: Wiktionary for word lookups (once enabled in Settings), Open
-Library when you search for a book's details, and kDrive once you connect it for sync.
+Readlet only goes online when asked: Wiktionary for words its own dictionaries don't have (once
+enabled in Settings), GitHub for downloading a dictionary, Open Library when you search for a book's
+details, and kDrive once you connect it for sync.
 
 ## Install
 

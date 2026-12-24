@@ -4,10 +4,8 @@ import { Button } from '../components/Button'
 import { Dialog } from '../components/Dialog'
 import fieldStyles from '../components/fields.module.css'
 import { Popover } from '../components/Popover'
-import { cleanWord, lookUp, wiktionaryPage, type DefinitionGroup } from '../lib/dictionary'
 import { HIGHLIGHTS } from '../lib/highlightColors'
 import { HIGHLIGHT_COLORS, type Annotation, type HighlightColor } from '../lib/types'
-import { usePreferences } from '../state/preferences'
 import styles from './reader.module.css'
 
 function Swatches({
@@ -276,131 +274,6 @@ export function BookmarkNameDialog({
         }}
       />
     </Dialog>
-  )
-}
-
-interface DefinitionPopoverProps {
-  anchor: DOMRect
-  docked: boolean
-  selection: string
-  language: string | null
-  onOpenExternal: (url: string) => void
-  onClose: () => void
-}
-
-type LookupState =
-  | { status: 'ask' }
-  | { status: 'loading' }
-  | { status: 'done'; groups: DefinitionGroup[] }
-  | { status: 'error'; message: string }
-
-/** Wiktionary definitions. The first lookup asks before anything leaves the computer. */
-export function DefinitionPopover({
-  anchor,
-  docked,
-  selection,
-  language,
-  onOpenExternal,
-  onClose,
-}: DefinitionPopoverProps) {
-  const word = cleanWord(selection)
-  const allowed = usePreferences((s) => s.prefs.onlineDictionary)
-  const update = usePreferences((s) => s.update)
-  const [state, setState] = useState<LookupState>(() =>
-    allowed ? { status: 'loading' } : { status: 'ask' },
-  )
-
-  // Runs once per lookup: the result changes the status, which ends it.
-  useEffect(() => {
-    if (state.status !== 'loading') return
-    const controller = new AbortController()
-    lookUp(word, language, controller.signal).then(
-      (groups) => setState({ status: 'done', groups }),
-      (e: unknown) => {
-        if (!controller.signal.aborted) {
-          setState({ status: 'error', message: e instanceof Error ? e.message : String(e) })
-        }
-      },
-    )
-    return () => controller.abort()
-  }, [state.status, word, language])
-
-  return (
-    <Popover
-      anchor={anchor}
-      placement="below"
-      label={`Definition of ${word}`}
-      docked={docked}
-      onClose={onClose}
-    >
-      <div className={styles.panel}>
-        <h2>{word}</h2>
-        {state.status === 'ask' && (
-          <>
-            <p style={{ marginTop: 8 }}>
-              Look this word up on Wiktionary? Readlet will send “{word}” to Wikimedia. Nothing else
-              leaves your computer.
-            </p>
-            <div className={styles.panelActions}>
-              <Button variant="quiet" size="small" onClick={onClose}>
-                Not now
-              </Button>
-              <Button size="small" onClick={() => setState({ status: 'loading' })}>
-                Just this once
-              </Button>
-              <Button
-                variant="primary"
-                size="small"
-                onClick={() => {
-                  update({ onlineDictionary: true })
-                  setState({ status: 'loading' })
-                }}
-              >
-                Always look up
-              </Button>
-            </div>
-          </>
-        )}
-        {state.status === 'loading' && (
-          <p style={{ marginTop: 8, color: 'var(--haze)' }}>Looking it up…</p>
-        )}
-        {state.status === 'error' && (
-          <p style={{ marginTop: 8, color: 'var(--haze)' }}>
-            Couldn’t reach Wiktionary ({state.message}). Check your connection and try again.
-          </p>
-        )}
-        {state.status === 'done' &&
-          (state.groups.length ? (
-            state.groups.map((g, i) => (
-              <div key={i} className={styles.definitionGroup}>
-                {g.partOfSpeech && <h3>{g.partOfSpeech}</h3>}
-                <ol>
-                  {g.definitions.map((d, j) => (
-                    <li key={j} data-selectable>
-                      {d}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            ))
-          ) : (
-            <p style={{ marginTop: 8, color: 'var(--haze)' }}>
-              Wiktionary has no entry for this word.
-            </p>
-          ))}
-        {state.status !== 'ask' && (
-          <div className={styles.panelActions}>
-            <Button
-              variant="quiet"
-              size="small"
-              onClick={() => onOpenExternal(wiktionaryPage(word))}
-            >
-              Open in Wiktionary
-            </Button>
-          </div>
-        )}
-      </div>
-    </Popover>
   )
 }
 

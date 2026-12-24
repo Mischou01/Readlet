@@ -43,9 +43,9 @@ import {
   type TocItem,
 } from './foliate'
 import { ReadAloudBar } from './ReadAloudBar'
+import { DefinitionPopover } from './DefinitionPopover'
 import {
   BookmarkNameDialog,
-  DefinitionPopover,
   FootnotePopover,
   HighlightBar,
   NoteDialog,

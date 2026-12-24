@@ -1,5 +1,5 @@
 //! The requests Readlet makes to the internet: finding book details and free books
-//! (docs/ONLINE.md), and syncing reading data (and the books the reader asks for) with kDrive once
+//! (docs/ONLINE.md), downloading dictionaries (`dictionary`), and syncing reading data (and the books the reader asks for) with kDrive once
 //! the reader has connected it (`sync`). They go through Rust rather than the webview, so the webview's CSP stays closed to
 //! the network, and only to the hosts in `allowed_host`: redirects are followed by hand, so every
 //! hop is checked.
@@ -22,6 +22,8 @@ const USER_AGENT: &str = concat!(
     " (https://github.com/Mischou01/Readlet)"
 );
 const MAX_REDIRECTS: usize = 5;
+/// Long enough for a large book on a slow connection, short enough to end a stalled one.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 
 static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| agent(true));
 
@@ -35,8 +37,7 @@ fn agent(status_as_error: bool) -> ureq::Agent {
         .https_only(true)
         .http_status_as_error(status_as_error)
         .timeout_connect(Some(Duration::from_secs(15)))
-        // Long enough for a large book on a slow connection, short enough to end a stalled one.
-        .timeout_global(Some(Duration::from_secs(300)))
+        .timeout_global(Some(REQUEST_TIMEOUT))
         .max_redirects(0)
         .max_redirects_will_error(false)
         .build()
@@ -48,7 +49,8 @@ pub const KDRIVE_API_HOST: &str = "api.infomaniak.com";
 
 /// Open Library and the Internet Archive servers its covers redirect to; Project Gutenberg;
 /// Infomaniak, whose kDrive downloads redirect to its storage servers
-/// (`1-0-v3-12.download.kdrive.infomaniakusercontent.com`).
+/// (`1-0-v3-12.download.kdrive.infomaniakusercontent.com`); and GitHub, whose releases have the
+/// dictionaries, with the storage servers those redirect to.
 fn allowed_host(host: &str) -> bool {
     let node_of = |domain: &str| {
         host.strip_suffix(domain).is_some_and(|node| {
@@ -60,7 +62,13 @@ fn allowed_host(host: &str) -> bool {
         || node_of(".download.kdrive.infomaniakusercontent.com")
         || matches!(
             host,
-            "openlibrary.org" | "covers.openlibrary.org" | "archive.org" | "www.gutenberg.org"
+            "openlibrary.org"
+                | "covers.openlibrary.org"
+                | "archive.org"
+                | "www.gutenberg.org"
+                | "github.com"
+                | "objects.githubusercontent.com"
+                | "release-assets.githubusercontent.com"
         )
 }
 
@@ -97,11 +105,17 @@ fn redirect_target(response: &Response<Body>, host: &str) -> Result<String> {
 }
 
 /// Requests `url`, following redirects to allowed hosts only, and returns the final response.
-fn get(url: &str) -> Result<Response<Body>> {
+fn get(url: &str, timeout: Duration) -> Result<Response<Body>> {
     let mut url = url.to_owned();
     for _ in 0..=MAX_REDIRECTS {
         let host = checked_host(&url)?;
-        let response = AGENT.get(&url).call().map_err(|e| failed(&host, e))?;
+        let response = AGENT
+            .get(&url)
+            .config()
+            .timeout_global(Some(timeout))
+            .build()
+            .call()
+            .map_err(|e| failed(&host, e))?;
         if !response.status().is_redirection() {
             return Ok(response);
         }
@@ -232,7 +246,7 @@ fn with_auth<B>(request: ureq::RequestBuilder<B>, auth: Option<&str>) -> ureq::R
 
 /// Fetches `url` into memory, refusing anything larger than `max_bytes`.
 pub fn fetch(url: &str, max_bytes: u64) -> Result<Vec<u8>> {
-    let mut response = get(url)?;
+    let mut response = get(url, REQUEST_TIMEOUT)?;
     response
         .body_mut()
         .with_config()
@@ -244,13 +258,42 @@ pub fn fetch(url: &str, max_bytes: u64) -> Result<Vec<u8>> {
 /// Streams `url` into the file at `dest`, refusing anything larger than `max_bytes`. A partial
 /// file is removed.
 pub fn download(url: &str, max_bytes: u64, dest: &Path) -> Result<()> {
-    let mut response = get(url)?;
-    let mut body = response.body_mut().with_config().limit(max_bytes).reader();
+    download_with_progress(url, max_bytes, dest, |_| ())
+}
+
+/// `download`, telling `progress` the bytes so far, and with time for a slow connection.
+pub fn download_with_progress(
+    url: &str,
+    max_bytes: u64,
+    dest: &Path,
+    progress: impl FnMut(u64),
+) -> Result<()> {
+    let mut response = get(url, TRANSFER_TIMEOUT)?;
+    let mut body = Counted {
+        inner: response.body_mut().with_config().limit(max_bytes).reader(),
+        read: 0,
+        progress,
+    };
     let copied = File::create(dest).and_then(|mut file| io::copy(&mut body, &mut file));
     copied.map(|_| ()).map_err(|e| {
         let _ = std::fs::remove_file(dest);
         failed(url, e)
     })
+}
+
+struct Counted<R, F> {
+    inner: R,
+    read: u64,
+    progress: F,
+}
+
+impl<R: io::Read, F: FnMut(u64)> io::Read for Counted<R, F> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.read += n as u64;
+        (self.progress)(self.read);
+        Ok(n)
+    }
 }
 
 /// Percent-encodes a query parameter's value.
@@ -276,6 +319,9 @@ mod tests {
         assert!(allowed_host("covers.openlibrary.org"));
         assert!(allowed_host("ia802809.us.archive.org"));
         assert!(allowed_host("www.gutenberg.org"));
+        assert!(allowed_host("github.com"));
+        assert!(allowed_host("objects.githubusercontent.com"));
+        assert!(!allowed_host("raw.githubusercontent.com"));
         assert!(!allowed_host("evil.org"));
         assert!(!allowed_host("openlibrary.org.evil.org"));
         assert!(!allowed_host("x.y.us.archive.org"));

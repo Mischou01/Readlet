@@ -213,6 +213,27 @@ export interface WantedBook {
   arriving: boolean
 }
 
+/** A dictionary that can be, or was, downloaded. */
+export interface DictionaryInfo {
+  id: string
+  language: string
+  name: string
+  /** What downloading it takes. */
+  bytes: number
+  installed: boolean
+  /** Installed, but this version of Readlet has a newer one. */
+  outdated: boolean
+}
+
+/** What looking a word up on this device found, most likely meaning first. */
+export interface LookedUp {
+  entries: { word: string; partOfSpeech: string; definitions: string[] }[]
+  /** The language of the dictionary they're from. */
+  language: string | null
+  /** A dictionary for the book's language that isn't on this device. */
+  download: DictionaryInfo | null
+}
+
 export interface Device {
   id: string
   name: string

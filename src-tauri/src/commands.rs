@@ -3,23 +3,25 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::aura::Palette;
 use crate::cards::{self, ElsewhereBook};
 use crate::catalog::{self, FreeBook};
 use crate::covers;
+use crate::dictionary::{DictionaryInfo, LookedUp};
 use crate::error::{Error, Result};
 use crate::fsutil::{self, now_ms};
 use crate::index::{BookEntry, BookMetadata, CoverEdit};
 use crate::library::{fingerprint, formats};
 use crate::lookup::{self, Candidate, FoundDetails};
 use crate::settings::clean_device_name;
-use crate::state::AppState;
+use crate::state::{AppState, events};
 use crate::store::model::{
     self, Annotation, BookRecord, COVER_FIELD, Profile, Progress, Resurfaced, Session, Shelf,
     Stamped, YearlyGoal,
@@ -567,6 +569,51 @@ pub async fn download_free_book(
             state.request_scan(&handle);
         }
         Ok(added)
+    })
+    .await
+}
+
+/// Looks a word up in the dictionaries on this device.
+#[tauri::command]
+pub async fn look_up_word(
+    app: AppHandle,
+    word: String,
+    language: Option<String>,
+) -> Result<LookedUp> {
+    blocking(&app, move |state| {
+        state.dictionaries.look_up(&word, language.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_dictionaries(app: AppHandle) -> Result<Vec<DictionaryInfo>> {
+    blocking(&app, |state| Ok(state.dictionaries.list())).await
+}
+
+/// Downloads a dictionary, reporting progress with `events::DICTIONARY_PROGRESS`.
+#[tauri::command]
+pub async fn download_dictionary(app: AppHandle, id: String) -> Result<Vec<DictionaryInfo>> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        // A few updates a second are plenty.
+        let mut told = Instant::now();
+        state.dictionaries.download(&id, |bytes| {
+            if told.elapsed() >= Duration::from_millis(200) {
+                told = Instant::now();
+                let _ = handle.emit(events::DICTIONARY_PROGRESS, (&id, bytes));
+            }
+        })?;
+        Ok(state.dictionaries.list())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_dictionary(app: AppHandle, id: String) -> Result<Vec<DictionaryInfo>> {
+    blocking(&app, move |state| {
+        state.dictionaries.remove(&id)?;
+        Ok(state.dictionaries.list())
     })
     .await
 }

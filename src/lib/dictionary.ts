@@ -1,9 +1,12 @@
-// Online dictionary lookups through Wiktionary's REST API. Only called after the reader agrees,
-// because it sends the word to Wikimedia (docs/PLAN.md §8).
+// Online dictionary lookups through Wiktionary's REST API, for words the dictionaries on this
+// device don't have. Only called after the reader agrees, because it sends the word to Wikimedia
+// (docs/PLAN.md §8).
 
 import { htmlToText } from './text'
 
 export interface DefinitionGroup {
+  /** The word it explains, if known: "run" for "ran". */
+  word?: string
   partOfSpeech: string
   definitions: string[]
 }
@@ -15,7 +18,7 @@ interface WiktionaryEntry {
 }
 
 const ENDPOINT = 'https://en.wiktionary.org/api/rest_v1/page/definition/'
-const MAX_PER_GROUP = 4
+const MAX_PER_GROUP = 12
 
 /** Trims punctuation and quotes that come along with a double-click selection. */
 export function cleanWord(selection: string): string {
@@ -43,7 +46,7 @@ export function parseDefinitions(json: unknown, language: string | null): Defini
     .filter((g) => g.definitions.length > 0)
 }
 
-export async function lookUp(
+export async function lookUpOnline(
   word: string,
   language: string | null,
   signal?: AbortSignal,
@@ -61,6 +64,13 @@ export async function lookUp(
   return []
 }
 
-export function wiktionaryPage(word: string): string {
-  return `https://en.wiktionary.org/wiki/${encodeURIComponent(word.replace(/ /g, '_'))}`
+export function wiktionaryPage(word: string, language?: string | null): string {
+  return `https://${language === 'de' ? 'de' : 'en'}.wiktionary.org/wiki/${encodeURIComponent(word.replace(/ /g, '_'))}`
+}
+
+/** The article on a person, place or thing: in the Wikipedia app if the phone opens its links there. */
+export function wikipediaPage(title: string, language?: string | null): string {
+  const code = language?.split(/[-_]/)[0]?.toLowerCase() ?? ''
+  const site = /^[a-z]{2}$/.test(code) ? code : 'en'
+  return `https://${site}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`
 }

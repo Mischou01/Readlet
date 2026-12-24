@@ -10,10 +10,12 @@ import type {
   BookMetadata,
   BookRecord,
   DevicePosition,
+  DictionaryInfo,
   ElsewhereBook,
   FoundBook,
   FoundDetails,
   FreeBook,
+  LookedUp,
   Profile,
   Resurfaced,
   ScanReport,
@@ -98,6 +100,12 @@ export const api = {
   /** Returns the name the book was added under; none if it's already in the folder. */
   downloadFreeBook: (book: FreeBook) =>
     invoke<string[]>('download_free_book', { id: book.id, title: book.title, author: book.author }),
+  /** Looks a word up in the dictionaries on this device. */
+  lookUpWord: (word: string, language: string | null) =>
+    invoke<LookedUp>('look_up_word', { word, language }),
+  listDictionaries: () => invoke<DictionaryInfo[]>('list_dictionaries'),
+  downloadDictionary: (id: string) => invoke<DictionaryInfo[]>('download_dictionary', { id }),
+  removeDictionary: (id: string) => invoke<DictionaryInfo[]>('remove_dictionary', { id }),
   revealBook: (fingerprint: string) => invoke<void>('reveal_book', { fingerprint }),
   /** To the trash on the desktop, for good on Android; reading data is kept. */
   deleteBooks: (fingerprints: string[]) =>
@@ -218,6 +226,9 @@ export const events = {
   /** Readlet gave up fetching or sending a book; the payload says so to the reader. */
   onBookFailed: (handler: (message: string) => void): Promise<UnlistenFn> =>
     listen<string>('sync:book-failed', (e) => handler(e.payload)),
+  /** A dictionary's ID and how many bytes of it have arrived. */
+  onDictionaryProgress: (handler: (progress: [string, number]) => void): Promise<UnlistenFn> =>
+    listen<[string, number]>('dictionary:progress', (e) => handler(e.payload)),
   onTts: (handler: (event: TtsEvent) => void): Promise<UnlistenFn> =>
     listen<TtsEvent>('tts:event', (e) => handler(e.payload)),
   onTtsRemote: (handler: (action: RemoteAction) => void): Promise<UnlistenFn> =>
