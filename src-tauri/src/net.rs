@@ -171,7 +171,8 @@ impl Answer {
             .response
             .body_mut()
             .with_config()
-            .limit(max_bytes)
+            // ureq refuses a body that reaches the limit, even one that ends there.
+            .limit(max_bytes + 1)
             .reader();
         let copied = File::create(dest).and_then(|mut file| io::copy(&mut body, &mut file));
         copied.map(|_| ()).map_err(|e| {
@@ -335,6 +336,21 @@ mod tests {
         assert!(!allowed_host(
             "evil.org.download.kdrive.infomaniakusercontent.com"
         ));
+    }
+
+    #[test]
+    fn saves_a_body_of_exactly_the_largest_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("book.json");
+        let answer = || Answer {
+            status: 200,
+            retry_after: None,
+            response: Response::new(Body::builder().data("the spice")),
+        };
+        answer().save(9, &dest).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"the spice");
+        assert!(answer().save(8, &dest).is_err());
+        assert!(!dest.exists(), "a refused file is removed");
     }
 
     #[test]
