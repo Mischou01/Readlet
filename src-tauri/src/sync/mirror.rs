@@ -36,6 +36,8 @@ pub trait Remote {
     fn fetch(&mut self, file: &RemoteFile, dest: &Path) -> Result<()>;
     /// Writes `bytes` at `rel`, replacing what's there, and returns the new file.
     fn put(&mut self, rel: &str, bytes: &[u8]) -> Result<RemoteFile>;
+    /// Writes the file at `path` to `rel`: a book, which is too large to have in memory.
+    fn put_file(&mut self, rel: &str, path: &Path) -> Result<()>;
     fn remove(&mut self, file: &RemoteFile) -> Result<()>;
 }
 
@@ -218,21 +220,22 @@ pub fn pull(
     Ok(pulled)
 }
 
-/// A full pass: pushes this device's changes, then pulls the others'.
+/// A full pass over the folder as `listing` has it: pushes this device's changes, then pulls the
+/// others'.
 pub fn sync(
     devices_dir: &Path,
     own: &str,
     state: &mut MirrorState,
     remote: &mut dyn Remote,
+    listing: &BTreeMap<String, RemoteFile>,
 ) -> Result<Moved> {
-    let listing = remote.listing()?;
-    let uploaded = push(devices_dir, own, state, remote, Some(&listing))?;
-    let pulled = pull(devices_dir, own, state, remote, &listing)?;
+    let uploaded = push(devices_dir, own, state, remote, Some(listing))?;
+    let pulled = pull(devices_dir, own, state, remote, listing)?;
     Ok(Moved { uploaded, pulled })
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::error::Error;
 
@@ -242,11 +245,11 @@ mod tests {
 
     /// A cloud folder in memory.
     #[derive(Default)]
-    struct Cloud {
-        files: BTreeMap<String, (RemoteFile, Vec<u8>)>,
+    pub struct Cloud {
+        pub files: BTreeMap<String, (RemoteFile, Vec<u8>)>,
         next_id: u64,
         requests: usize,
-        offline: bool,
+        pub offline: bool,
     }
 
     impl Cloud {
@@ -296,11 +299,26 @@ mod tests {
             Ok(file)
         }
 
+        fn put_file(&mut self, rel: &str, path: &Path) -> Result<()> {
+            self.put(rel, &fs::read(path)?).map(|_| ())
+        }
+
         fn remove(&mut self, file: &RemoteFile) -> Result<()> {
             self.check()?;
             self.files.retain(|_, (f, _)| f.id != file.id);
             Ok(())
         }
+    }
+
+    /// A pass over the cloud as it is now.
+    pub fn sync(
+        dir: &Path,
+        own: &str,
+        state: &mut MirrorState,
+        cloud: &mut Cloud,
+    ) -> Result<Moved> {
+        let listing = cloud.listing()?;
+        super::sync(dir, own, state, cloud, &listing)
     }
 
     fn write(dir: &Path, rel: &str, text: &str) {

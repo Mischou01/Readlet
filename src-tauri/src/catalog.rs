@@ -11,6 +11,7 @@ use quick_xml::events::Event;
 use serde::Serialize;
 
 use crate::error::{Error, Result};
+use crate::library::formats;
 use crate::net::{self, encode};
 
 const SEARCH: &str = "https://www.gutenberg.org/ebooks/search.opds/";
@@ -140,28 +141,10 @@ fn is_epub(path: &Path) -> bool {
     head.starts_with(b"PK\x03\x04") && head.windows(marker.len()).any(|w| w == marker)
 }
 
-/// "Author - Title.epub", like the books people usually have, without characters file systems
-/// refuse.
+/// "Author - Title.epub", like the books people usually have.
 pub fn file_name(id: u64, title: &str, author: Option<&str>) -> String {
-    let clean = |s: &str| -> String {
-        let s: String = s
-            .chars()
-            .filter(|c| {
-                !c.is_control()
-                    && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-            })
-            .collect();
-        s.split_whitespace().collect::<Vec<_>>().join(" ")
-    };
-    let title = clean(title);
-    let author = author.map(clean).filter(|a| !a.is_empty());
-    let stem = match (author, title.is_empty()) {
-        (_, true) => format!("Gutenberg {id}"),
-        (Some(author), false) => format!("{author} - {title}"),
-        (None, false) => title,
-    };
-    let stem: String = stem.chars().take(150).collect();
-    format!("{}.epub", stem.trim_end_matches(['.', ' ']))
+    let stem = formats::file_stem(title, author).unwrap_or_else(|| format!("Gutenberg {id}"));
+    format!("{stem}.epub")
 }
 
 #[cfg(test)]
@@ -216,6 +199,8 @@ mod tests {
         assert_eq!(file_name(1, "What? A/B: \"C\"", None), "What AB C.epub");
         assert_eq!(file_name(7, "  ", Some("Anon")), "Gutenberg 7.epub");
         assert!(file_name(2, &"x".repeat(400), None).len() <= 155);
+        assert!(file_name(2, &"字".repeat(100), None).len() <= 155);
+        assert_eq!(file_name(3, "...And Then", None), "And Then.epub");
     }
 
     #[test]

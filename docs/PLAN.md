@@ -37,9 +37,9 @@ Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 - Book security, with an adversarial EPUB: scripts, inline handlers, forms, frames and remote
   images are all blocked
 
-Automated: 136 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
+Automated: 141 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
 its merge rules, sync, `book://`, the SSIP client, the Android events, the aura, covers, settings
-and command validation) and 174 Vitest tests (library model and series, highlights and Markdown
+and command validation) and 178 Vitest tests (library model and series, highlights and Markdown
 export, stats, resurfacing, TOC labels, CSP, zoom, selections, jumps, widgets, formatting).
 CI runs both on every push.
 
@@ -127,6 +127,7 @@ Non-goals:
       shelves.json
       sessions/2026.jsonl          append-only reading sessions
       resurfaced.jsonl             which highlights were shown, and when
+      wanted.json                  books asked for from the other devices (D32)
 ```
 
 - Each device writes only its own `devices/<id>/` folder, so a sync tool never sees two machines
@@ -377,6 +378,7 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D29 | Dark PDF pages are a CSS filter (invert, then turn the hue back), on by default in the dark themes. Pictures are inverted too, so there's a switch | User asked for dark pages, 2026-12-21 |
 | D30 | Highlights move to another copy only when the reader accepts, matched by title and author, then by the passage's text. They're copied, so the old copy keeps its own. Offered up to three times, and only while the new copy has none | User asked for the feature, 2026-12-21 |
 | D31 | Search, read-aloud and matching use a document built from a PDF page's text rather than the drawn page, which comes and goes. It has the same elements, so positions (CFIs) fit both | 2026-12-21 |
+| D32 | “Get this book” brings a book over from another device through kDrive, one at a time and only when asked for; books still don't sync by themselves. The device asking lists it in its `wanted.json`; one that has the file puts it in `<device>/parcels/` in the cloud folder, and clears it once nobody wants it. Requests lapse after 30 days | User, 2026-12-24 |
 
 ## 10. Open questions
 

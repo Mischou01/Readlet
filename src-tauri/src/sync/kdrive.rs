@@ -13,13 +13,12 @@ use serde_json::Value;
 
 use super::mirror::{Remote, RemoteFile};
 use crate::error::{Error, Result};
-use crate::net::{self, Method, encode};
+use crate::net::{self, Content, Method, encode};
 
 const API: &str = "https://api.infomaniak.com";
 /// The drive's top folder.
 const ROOT_DIR: u64 = 1;
 const MAX_ANSWER_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_DOWNLOAD_BYTES: u64 = 64 * 1024 * 1024;
 /// How often a request that hit a busy server or a dropped connection is tried again.
 const RETRIES: u32 = 4;
 
@@ -111,7 +110,7 @@ impl KDrive {
     }
 
     /// Sends a request, trying again after busy servers (429, 5xx) and dropped connections.
-    fn send(&self, method: Method, url: &str, body: Option<(&[u8], &str)>) -> Result<net::Answer> {
+    fn send(&self, method: Method, url: &str, body: Option<Content<'_>>) -> Result<net::Answer> {
         let mut attempt = 0;
         loop {
             let wait = match net::call_api(method, url, &self.token, body) {
@@ -131,7 +130,7 @@ impl KDrive {
     }
 
     /// Calls the API and returns the answer's `data`.
-    fn call(&self, method: Method, path: &str, body: Option<(&[u8], &str)>) -> Result<Value> {
+    fn call(&self, method: Method, path: &str, body: Option<Content<'_>>) -> Result<Value> {
         let answer = self.send(method, &format!("{API}{path}"), body)?;
         let status = answer.status;
         let bytes = answer.bytes(MAX_ANSWER_BYTES)?;
@@ -191,30 +190,41 @@ impl KDrive {
         let data = self.call(
             Method::Post,
             &format!("/3/drive/{}/files/{parent}/directory", self.drive_id),
-            Some((&body, "application/json")),
+            Some(Content::Json(&body)),
         )?;
         item_of(&data).ok_or_else(|| Error::Network("kDrive sent something unexpected.".into()))
     }
 
     /// Writes `bytes` as `name` in `dir`, as a new version of the file if it's there already.
     pub fn upload(&self, dir: u64, name: &str, bytes: &[u8]) -> Result<Item> {
+        self.upload_content(dir, name, bytes.len() as u64, Content::Bytes(bytes))
+    }
+
+    /// `upload`, streaming the file at `path`. The API takes up to 1 GB this way.
+    pub fn upload_file(&self, dir: u64, name: &str, path: &Path) -> Result<Item> {
+        let size = std::fs::metadata(path)?.len();
+        self.upload_content(dir, name, size, Content::File(path))
+    }
+
+    fn upload_content(
+        &self,
+        dir: u64,
+        name: &str,
+        size: u64,
+        content: Content<'_>,
+    ) -> Result<Item> {
         let path = format!(
-            "/3/drive/{}/upload?directory_id={dir}&file_name={}&total_size={}&conflict=version&with=hash",
+            "/3/drive/{}/upload?directory_id={dir}&file_name={}&total_size={size}&conflict=version&with=hash",
             self.drive_id,
             encode(name),
-            bytes.len()
         );
-        let data = self.call(
-            Method::Post,
-            &path,
-            Some((bytes, "application/octet-stream")),
-        )?;
+        let data = self.call(Method::Post, &path, Some(content))?;
         item_of(&data).ok_or_else(|| Error::Network("kDrive sent something unexpected.".into()))
     }
 
-    pub fn download(&self, file: u64, dest: &Path) -> Result<()> {
+    pub fn download(&self, file: u64, max_bytes: u64, dest: &Path) -> Result<()> {
         let url = format!("{API}/2/drive/{}/files/{file}/download", self.drive_id);
-        let answer = self.send(Method::Get, &url, None)?;
+        let answer = self.send(Method::Download, &url, None)?;
         if !(200..300).contains(&answer.status) {
             let status = answer.status;
             return Err(api_error(
@@ -222,7 +232,7 @@ impl KDrive {
                 &answer.bytes(MAX_ANSWER_BYTES).unwrap_or_default(),
             ));
         }
-        answer.save(MAX_DOWNLOAD_BYTES, dest)
+        answer.save(max_bytes, dest)
     }
 
     /// Moves a file to kDrive's trash, where it can still be restored for a while.
@@ -337,7 +347,7 @@ impl Remote for KDriveFolder {
     }
 
     fn fetch(&mut self, file: &RemoteFile, dest: &Path) -> Result<()> {
-        self.drive.download(file.id, dest)
+        self.drive.download(file.id, file.size, dest)
     }
 
     fn put(&mut self, rel: &str, bytes: &[u8]) -> Result<RemoteFile> {
@@ -349,6 +359,12 @@ impl Remote for KDriveFolder {
             size: item.size,
             rev: item.rev,
         })
+    }
+
+    fn put_file(&mut self, rel: &str, path: &Path) -> Result<()> {
+        let (dir, name) = rel.rsplit_once('/').unwrap_or(("", rel));
+        let dir = self.dir_id(dir)?;
+        self.drive.upload_file(dir, name, path).map(|_| ())
     }
 
     fn remove(&mut self, file: &RemoteFile) -> Result<()> {

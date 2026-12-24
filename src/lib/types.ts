@@ -205,6 +205,14 @@ export interface ElsewhereBook extends BookEntry {
   devices: string[]
 }
 
+/** A book this device asked the others for (src-tauri/src/sync/parcels.rs). */
+export interface WantedBook {
+  fingerprint: string
+  askedAt: number
+  /** It's being downloaded. */
+  arriving: boolean
+}
+
 export interface Device {
   id: string
   name: string

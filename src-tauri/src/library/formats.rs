@@ -79,6 +79,37 @@ impl BookFormat {
     }
 }
 
+/// "Author - Title", for naming a book's file, without characters file systems refuse. `None` when
+/// nothing is left of the title.
+pub fn file_stem(title: &str, author: Option<&str>) -> Option<String> {
+    let clean = |s: &str| -> String {
+        let s: String = s
+            .chars()
+            .filter(|c| {
+                !c.is_control()
+                    && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            })
+            .collect();
+        // A leading dot would hide the file.
+        let s = s.trim_start_matches(['.', ' ']);
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let title = clean(title);
+    if title.is_empty() {
+        return None;
+    }
+    let stem = match author.map(clean).filter(|a| !a.is_empty()) {
+        Some(author) => format!("{author} - {title}"),
+        None => title,
+    };
+    // In bytes, which is what file systems count.
+    let end = (0..=stem.len().min(150))
+        .rev()
+        .find(|i| stem.is_char_boundary(*i));
+    let stem = &stem[..end.unwrap_or(0)];
+    Some(stem.trim_end_matches(['.', ' ']).to_owned())
+}
+
 /// Font obfuscation isn't DRM: the text is readable and foliate-js de-obfuscates the fonts.
 const FONT_OBFUSCATION: [&str; 2] = [
     "http://www.idpf.org/2008/embedding",

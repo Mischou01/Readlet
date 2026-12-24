@@ -8,7 +8,9 @@ import { bookTitle } from '../lib/text'
 import { useApp, type OpeningCover } from '../state/app'
 import { expectAddedFiles, expectDeleted, useLibrary } from '../state/library'
 import { showError, useToasts } from '../state/toasts'
+import { currentDelivery, deliveryHint, getBook } from '../state/wanted'
 import { resetIndexer } from './indexer'
+import type { LibraryBook } from './model'
 
 export const BOOK_EXTENSIONS = [
   'epub',
@@ -97,14 +99,6 @@ export async function revealBook(fingerprint: string) {
   }
 }
 
-interface OpenableBook {
-  fingerprint: string
-  title: string
-  entry: { drm: boolean }
-  /** The devices that have it, when this one doesn't. */
-  elsewhere?: string[]
-}
-
 /** Where a cover is on screen and what it shows, so the reader can grow it into the page. */
 function openingCover(fingerprint: string, from: Element | null | undefined): OpeningCover | null {
   const cover = from?.matches('[data-cover]') ? from : from?.querySelector('[data-cover]')
@@ -125,15 +119,20 @@ function openingCover(fingerprint: string, from: Element | null | undefined): Op
  * shows the book's cover, which then grows into the page.
  */
 export function openBook(
-  book: OpenableBook,
+  book: LibraryBook,
   options: { target?: string; readAloud?: boolean; from?: Element | null } = {},
 ) {
   const { from, ...view } = options
   const app = useApp.getState()
   if (book.elsewhere) {
+    const delivery = currentDelivery(book)
     app.setNotice({
       title: 'This book is on another device',
-      message: `“${book.title}” is on ${formatList(book.elsewhere)}, but not on this one. Put the book’s file in this device’s books folder to read it here: your place, highlights and notes will be waiting.`,
+      message: `“${book.title}” is on ${formatList(book.elsewhere)}, but not on this one. ${deliveryHint(delivery, book.elsewhere)}`,
+      action:
+        delivery === 'available'
+          ? { label: 'Get this book', run: () => void getBook(book) }
+          : undefined,
     })
     return
   }
@@ -172,6 +171,10 @@ export async function deleteBooks(fingerprints: string[]): Promise<boolean> {
     false,
   )
   library.removeBooks(deleted)
+  // Another device may still have them: then they can be got back from there.
+  library.refreshElsewhere().catch((e: unknown) => {
+    console.warn('listing other devices’ books failed', toAppError(e))
+  })
   const app = useApp.getState()
   if (app.details && deleted.includes(app.details)) app.showDetails(null)
   if (errors.length) {

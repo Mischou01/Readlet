@@ -7,6 +7,7 @@
 //!   covers/<fingerprint>-<t>.jpg covers the reader chose (the record says which one applies)
 //!   catalog.json                 the books this device has, so others can show them (`cards`)
 //!   cards/<fingerprint>.jpg      small covers of those books, for the ones being read
+//!   wanted.json                  books asked for from the other devices (`sync::parcels`)
 //!   profile.json                 reading goals
 //!   shelves.json
 //!   sessions/<year>.jsonl        append-only reading sessions
@@ -20,7 +21,7 @@
 pub mod merge;
 pub mod model;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Component, Path, PathBuf};
@@ -44,6 +45,10 @@ const SESSIONS_DIR: &str = "sessions";
 const COVERS_DIR: &str = "covers";
 const CARDS_DIR: &str = "cards";
 const CATALOG_FILE: &str = "catalog.json";
+const WANTED_FILE: &str = "wanted.json";
+/// A request nobody answered in this long is forgotten, so a device that's no longer used can't
+/// keep the others sending it books.
+const WANTED_FOR_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// The session in progress. Only this device ever reads it, so it isn't synced.
 pub const OPEN_SESSION: &str = "open.json";
 
@@ -105,6 +110,21 @@ struct DeviceDoc {
     name: String,
 }
 
+/// A book this device asked the others for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Wanted {
+    pub asked_at: i64,
+    /// What to call its file once it's here, without the extension.
+    pub name: String,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct WantedDoc {
+    #[serde(default)]
+    books: BTreeMap<String, Wanted>,
+}
+
 /// Where one device last was in a book.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,6 +140,8 @@ pub struct Store {
     device_id: String,
     /// Merged book records, loaded lazily and kept up to date on writes and sync events.
     books: Mutex<Option<HashMap<String, BookRecord>>>,
+    /// Held while `wanted.json` changes: the reader and the sync thread both change it.
+    wanted: Mutex<()>,
 }
 
 impl Store {
@@ -130,6 +152,7 @@ impl Store {
             devices_dir: library_root.join(STORE_DIR).join(DEVICES_DIR),
             device_id: device_id.to_owned(),
             books: Mutex::new(None),
+            wanted: Mutex::new(()),
         };
         fs::create_dir_all(store.own_dir().join(BOOKS_DIR))?;
         store.rename_device(device_name)?;
@@ -457,6 +480,44 @@ impl Store {
             .find(|path| path.is_file())
     }
 
+    // -- Books asked for from other devices ------------------------------------------------------
+
+    fn wanted_in(dir: &Path) -> BTreeMap<String, Wanted> {
+        let mut books = Self::read_doc::<WantedDoc>(&dir.join(WANTED_FILE))
+            .unwrap_or_default()
+            .books;
+        let since = fsutil::now_ms() - WANTED_FOR_MS;
+        books.retain(|fp, wanted| fingerprint::is_valid(fp) && wanted.asked_at > since);
+        books
+    }
+
+    /// The books this device is waiting for.
+    pub fn wanted(&self) -> BTreeMap<String, Wanted> {
+        Self::wanted_in(&self.own_dir())
+    }
+
+    /// The books other devices are waiting for.
+    pub fn wanted_elsewhere(&self) -> HashSet<String> {
+        let own = self.own_dir();
+        self.device_dirs()
+            .iter()
+            .filter(|dir| **dir != own)
+            .flat_map(|dir| Self::wanted_in(dir).into_keys())
+            .collect()
+    }
+
+    /// Changes what this device is waiting for.
+    pub fn change_wanted(&self, change: impl FnOnce(&mut BTreeMap<String, Wanted>)) -> Result<()> {
+        let _held = self.wanted.lock().unwrap_or_else(|e| e.into_inner());
+        let before = self.wanted();
+        let mut books = before.clone();
+        change(&mut books);
+        if books != before {
+            fsutil::write_json(&self.own_dir().join(WANTED_FILE), &WantedDoc { books })?;
+        }
+        Ok(())
+    }
+
     // -- Profile and shelves -------------------------------------------------------------------
 
     pub fn profile(&self) -> Profile {
@@ -627,9 +688,10 @@ pub fn is_synced_file(rel: &str) -> bool {
         |file: &str, suffix: &str| file.strip_suffix(suffix).is_some_and(fingerprint::is_valid);
     is_valid_device_id(device)
         && match rest {
-            [DEVICE_FILE | CATALOG_FILE | "profile.json" | "shelves.json" | "resurfaced.jsonl"] => {
-                true
-            }
+            [
+                DEVICE_FILE | CATALOG_FILE | WANTED_FILE | "profile.json" | "shelves.json"
+                | "resurfaced.jsonl",
+            ] => true,
             [BOOKS_DIR, file] => fingerprinted(file, ".json"),
             [CARDS_DIR, file] => fingerprinted(file, ".jpg"),
             [COVERS_DIR, file] => file

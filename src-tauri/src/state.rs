@@ -30,6 +30,10 @@ pub mod events {
     pub const STORE_CHANGED: &str = "store:changed";
     /// Sync started or finished a pass, or failed; payload: `SyncStatus`.
     pub const SYNC_STATUS: &str = "sync:status";
+    /// What this device is waiting for from the others changed; payload: `Vec<WantedBook>`.
+    pub const WANTED: &str = "sync:wanted";
+    /// A book couldn't be fetched or sent, and Readlet gave up; payload: what to tell the reader.
+    pub const BOOK_FAILED: &str = "sync:book-failed";
     /// The app went to the background (mobile only).
     #[cfg(mobile)]
     pub const APP_SUSPENDED: &str = "app:suspended";

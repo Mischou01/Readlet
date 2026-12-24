@@ -1,5 +1,6 @@
 import {
   Check,
+  CloudDownload,
   ChevronDown,
   ChevronRight,
   LayoutGrid,
@@ -15,7 +16,14 @@ import { Dialog } from '../components/Dialog'
 import fieldStyles from '../components/fields.module.css'
 import { Menu, MenuButton, type MenuAnchor, type MenuEntry } from '../components/Menu'
 import { ProgressBar } from '../components/Progress'
-import { formatAuthors, formatDay, formatPercent, formatSeries, pluralize } from '../lib/format'
+import {
+  formatAuthors,
+  formatDay,
+  formatList,
+  formatPercent,
+  formatSeries,
+  pluralize,
+} from '../lib/format'
 import { newId } from '../lib/ids'
 import { usePhoneLayout } from '../lib/platform'
 import type { Shelf } from '../lib/types'
@@ -23,6 +31,7 @@ import { useApp } from '../state/app'
 import { useVisibleShelves } from '../state/library'
 import { usePreferences, type LibrarySort, type LibraryTab } from '../state/preferences'
 import { useToasts } from '../state/toasts'
+import { useDelivery } from '../state/wanted'
 import { openBook } from './actions'
 import {
   STATUS_LABELS,
@@ -441,13 +450,20 @@ function byline(book: LibraryBook, inSeries: boolean): string {
   return authors ? `${position} · ${authors}` : position
 }
 
-/** "On Pixel 8" under a book only other devices have. */
+/** "On Pixel 8" under a book only other devices have, or how getting it from there is going. */
 function ElsewhereNote({ book, className }: { book: LibraryBook; className?: string }) {
+  const delivery = useDelivery(book)
   if (!book.elsewhere) return null
+  const coming = delivery === 'waiting' || delivery === 'arriving'
+  const Icon = coming ? CloudDownload : MonitorSmartphone
   return (
     <span className={className}>
-      <MonitorSmartphone size={14} strokeWidth={1.8} aria-hidden="true" />
-      {elsewhereLabel(book.elsewhere)}
+      <Icon size={14} strokeWidth={1.8} aria-hidden="true" />
+      {delivery === 'arriving'
+        ? 'Downloading…'
+        : delivery === 'waiting'
+          ? `Waiting for ${book.elsewhere.length > 1 ? 'your devices' : formatList(book.elsewhere)}`
+          : elsewhereLabel(book.elsewhere)}
     </span>
   )
 }

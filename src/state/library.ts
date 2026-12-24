@@ -192,6 +192,11 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     // The first scan of a new folder finds everything; that isn't news.
     if (!requested && (!loaded || Object.keys(before).length === 0)) return settleScan(false)
     const changes = scanChanges(before, get().books)
+    // A book got from another device already has a name, before its file has been read.
+    changes.added = changes.added.map((b) => ({
+      ...b,
+      title: b.title ?? get().elsewhere[b.fingerprint]?.title ?? null,
+    }))
     changes.added = changes.added.filter(
       (b) => !announcedFiles.delete(b.path.split('/').pop() ?? b.path),
     )

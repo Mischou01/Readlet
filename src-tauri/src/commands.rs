@@ -16,7 +16,7 @@ use crate::covers;
 use crate::error::{Error, Result};
 use crate::fsutil::{self, now_ms};
 use crate::index::{BookEntry, BookMetadata, CoverEdit};
-use crate::library::fingerprint;
+use crate::library::{fingerprint, formats};
 use crate::lookup::{self, Candidate, FoundDetails};
 use crate::settings::clean_device_name;
 use crate::state::AppState;
@@ -25,7 +25,7 @@ use crate::store::model::{
     Stamped, YearlyGoal,
 };
 use crate::store::{DevicePosition, Store};
-use crate::sync::SyncStatus;
+use crate::sync::{SyncStatus, WantedBook, parcels};
 
 /// Runs blocking work on the blocking thread pool.
 async fn blocking<T: Send + 'static>(
@@ -182,6 +182,57 @@ pub async fn list_elsewhere_books(app: AppHandle) -> Result<Vec<ElsewhereBook>> 
             .collect();
         let records = records_by_fingerprint(&library.store);
         Ok(cards::elsewhere(&library.store, &local, &records))
+    })
+    .await
+}
+
+/// The books this device asked the others for and is waiting for.
+#[tauri::command]
+pub async fn list_wanted_books(app: AppHandle) -> Result<Vec<WantedBook>> {
+    blocking(&app, |state| Ok(state.sync.wanted(&state.library()?.store))).await
+}
+
+/// Asks the other devices for a book only they have (`sync::parcels`).
+#[tauri::command]
+pub async fn get_book_from_device(app: AppHandle, fingerprint: String) -> Result<Vec<WantedBook>> {
+    check_fingerprint(&fingerprint)?;
+    blocking(&app, move |state| {
+        if state.sync.status().service.is_none() {
+            return Err(Error::invalid("Turn sync on first, in Settings."));
+        }
+        let library = state.library()?;
+        let store = &library.store;
+        let records = records_by_fingerprint(store);
+        let book = cards::elsewhere(store, &HashSet::new(), &records)
+            .into_iter()
+            .map(|book| book.entry)
+            .find(|book| book.fingerprint == fingerprint)
+            .ok_or_else(|| Error::BookNotFound(fingerprint.clone()))?;
+        if book.size == 0 {
+            return Err(Error::invalid(
+                "Readlet on the device that has this book is too old to send it.",
+            ));
+        }
+        if book.size > parcels::MAX_BOOK_BYTES {
+            return Err(Error::invalid("This book is too large to send."));
+        }
+        let author = book.metadata.authors.first().map(String::as_str);
+        let name = formats::file_stem(book.metadata.title.as_deref().unwrap_or(""), author)
+            .unwrap_or_else(|| "Untitled".into());
+        state.sync.ask_for(store, &fingerprint, name)?;
+        Ok(state.sync.wanted(store))
+    })
+    .await
+}
+
+/// Takes `get_book_from_device` back.
+#[tauri::command]
+pub async fn stop_getting_book(app: AppHandle, fingerprint: String) -> Result<Vec<WantedBook>> {
+    check_fingerprint(&fingerprint)?;
+    blocking(&app, move |state| {
+        let library = state.library()?;
+        state.sync.stop_asking_for(&library.store, &fingerprint)?;
+        Ok(state.sync.wanted(&library.store))
     })
     .await
 }
