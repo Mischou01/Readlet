@@ -15,7 +15,7 @@ This is the living plan. Update **Status** and the **Decisions log** whenever ei
 | M0 Scaffold | **done** |
 | M1 Library | **done** |
 | M2 Reader | **done** |
-| M3 Annotations | **done** (Wiktionary only; offline StarDict dictionaries not started) |
+| M3 Annotations | **done** (dictionaries on the device, then Wiktionary online; see [DICTIONARIES.md](DICTIONARIES.md)) |
 | M4 Highlights hub | **done** |
 | M5 Stats & goals | **done** |
 | M6 Read-aloud | **speech-dispatcher done**; Piper voices and the download manager not started |
@@ -37,9 +37,9 @@ Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 - Book security, with an adversarial EPUB: scripts, inline handlers, forms, frames and remote
   images are all blocked
 
-Automated: 141 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
+Automated: 145 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
 its merge rules, sync, `book://`, the SSIP client, the Android events, the aura, covers, settings
-and command validation) and 178 Vitest tests (library model and series, highlights and Markdown
+and command validation) and 181 Vitest tests (library model and series, highlights and Markdown
 export, stats, resurfacing, TOC labels, CSP, zoom, selections, jumps, widgets, formatting).
 CI runs both on every push.
 
@@ -54,7 +54,7 @@ Not yet measured against the milestone criteria:
 
 1. Try a real install on Fedora (`bun tauri build`, then install the RPM) and run through the
    unchecked criteria above.
-2. Piper voices (open question 3), then offline dictionaries.
+2. Piper voices (open question 3).
 3. Windows builds.
 4. Sync through Google Drive, after kDrive.
 5. Finding books online and filling in book details: research, recommendations and open
@@ -284,8 +284,9 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 - PDF pages turn dark in the dark themes, unless that's switched off (D29)
 - Highlights, notes and bookmarks from another copy of a book, offered when this one is opened
   (D30)
-- Dictionary lookup: Wiktionary online, which sends the word to Wikimedia; offline StarDict
-  dictionaries via foliate-js `dict.js`
+- Dictionary lookup on the device: English built in, English and German downloads (D33). Words
+  they don't have: Wiktionary online, which sends the word to Wikimedia. Links to Wiktionary and
+  Wikipedia open outside Readlet
 - Keyboard, mouse wheel and touchpad
 - Typography and themes
 - Time left in the chapter and the book, based on your measured reading speed
@@ -339,7 +340,7 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
   pinned commit deliberately and re-test M2/M3 when you do.
 - In the library folder, Rust writes only inside `.readlet/` and the books copied in by drag and drop,
   and deletes only book files the reader chose to delete (D23).
-- Network access happens only on an explicit action (a dictionary lookup, a voice download). No telemetry.
+- Network access happens only on an explicit action (an online lookup, a dictionary or voice download). No telemetry.
 - Tauri capabilities give each window the minimum it needs.
 - Never log book text, highlight text or notes.
 
@@ -379,6 +380,7 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D30 | Highlights move to another copy only when the reader accepts, matched by title and author, then by the passage's text. They're copied, so the old copy keeps its own. Offered up to three times, and only while the new copy has none | User asked for the feature, 2026-12-21 |
 | D31 | Search, read-aloud and matching use a document built from a PDF page's text rather than the drawn page, which comes and goes. It has the same elements, so positions (CFIs) fit both | 2026-12-21 |
 | D32 | “Get this book” brings a book over from another device through kDrive, one at a time and only when asked for; books still don't sync by themselves. The device asking lists it in its `wanted.json`; one that has the file puts it in `<device>/parcels/` in the cloud folder, and clears it once nobody wants it. Requests lapse after 30 days | User, 2026-12-24 |
+| D33 | Dictionaries are Readlet's own files, built from Open English WordNet (in the app) and Wiktionary (English and German, downloaded from this repository's releases), instead of StarDict files: the ready-made German one lacks common words, and they're several times the size | User asked for built-in plus downloads, 2026-12-24 |
 
 ## 10. Open questions
 

@@ -3232,6 +3232,7 @@ name = "readlet"
 version = "0.1.2"
 dependencies = [
  "blake3",
+ "brotli-decompressor",
  "image",
  "keyring",
  "libc",

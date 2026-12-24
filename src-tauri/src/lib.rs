@@ -8,6 +8,7 @@ mod cards;
 mod catalog;
 mod commands;
 mod covers;
+mod dictionary;
 mod error;
 mod fsutil;
 mod index;
@@ -111,6 +112,10 @@ pub fn run() {
             commands::fetch_book_details,
             commands::search_free_books,
             commands::download_free_book,
+            commands::look_up_word,
+            commands::list_dictionaries,
+            commands::download_dictionary,
+            commands::remove_dictionary,
             commands::add_books,
             commands::delete_books,
             commands::reveal_book,

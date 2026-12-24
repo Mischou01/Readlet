@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::cards;
+use crate::dictionary::Dictionaries;
 use crate::error::{Error, Result};
 use crate::fsutil;
 use crate::index::Index;
@@ -34,6 +35,8 @@ pub mod events {
     pub const WANTED: &str = "sync:wanted";
     /// A book couldn't be fetched or sent, and Readlet gave up; payload: what to tell the reader.
     pub const BOOK_FAILED: &str = "sync:book-failed";
+    /// More of a dictionary arrived; payload: its ID and the bytes so far.
+    pub const DICTIONARY_PROGRESS: &str = "dictionary:progress";
     /// The app went to the background (mobile only).
     #[cfg(mobile)]
     pub const APP_SUSPENDED: &str = "app:suspended";
@@ -47,6 +50,8 @@ pub struct AppPaths {
     pub downloads: PathBuf,
     /// What sync last moved (`sync::SavedState`).
     pub sync_state: PathBuf,
+    /// Dictionaries the reader downloaded.
+    pub dictionaries: PathBuf,
 }
 
 impl AppPaths {
@@ -63,6 +68,7 @@ impl AppPaths {
             covers: cache.join("covers"),
             downloads: cache.join("downloads"),
             sync_state: data.join("sync.json"),
+            dictionaries: data.join("dictionaries"),
         })
     }
 }
@@ -70,6 +76,7 @@ impl AppPaths {
 pub struct AppState {
     pub paths: AppPaths,
     pub sync: SyncService,
+    pub dictionaries: Dictionaries,
     settings: Mutex<Settings>,
     index: Mutex<Index>,
     library: RwLock<Option<Arc<Library>>>,
@@ -100,9 +107,11 @@ impl AppState {
         };
         std::fs::create_dir_all(&paths.covers)?;
         let sync = SyncService::new(paths.sync_state.clone(), settings.sync.as_ref());
+        let dictionaries = Dictionaries::new(paths.dictionaries.clone());
         Ok(Self {
             paths,
             sync,
+            dictionaries,
             settings: Mutex::new(settings),
             index: Mutex::new(index),
             library: RwLock::new(None),
