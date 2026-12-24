@@ -82,7 +82,7 @@ export function HighlightsView({ initialBook }: { initialBook?: string }) {
   )
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-refreshable>
       <AuraField placement="corner" />
       <AppHeader section="highlights" actions={actions} />
       <main className={styles.main}>

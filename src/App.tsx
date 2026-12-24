@@ -1,8 +1,9 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from './components/Button'
 import { Dialog } from './components/Dialog'
+import { PullToRefresh } from './components/PullToRefresh'
 import { Toasts } from './components/Toasts'
 import { HighlightsView } from './highlights/HighlightsView'
 import { api, events, subscribeAll, toAppError } from './lib/ipc'
@@ -13,7 +14,7 @@ import {
   useStorageAccess,
   useSystemBars,
 } from './lib/platform'
-import { handleWindowShortcut } from './lib/window'
+import { handleWindowShortcut, isRefreshShortcut } from './lib/window'
 import { addBookFiles } from './library/actions'
 import { BookDetailsSheet } from './library/BookDetailsSheet'
 import { DeleteBooksDialog } from './library/DeleteBooksDialog'
@@ -25,6 +26,7 @@ import { ReaderView } from './reader/ReaderView'
 import { SettingsSheet } from './settings/SettingsSheet'
 import { useApp } from './state/app'
 import { useLibrary } from './state/library'
+import { refresh } from './state/refresh'
 import { useStats } from './state/stats'
 import { followSync } from './state/sync'
 import { useWidgetOpenRequests, useWidgetSync } from './state/widgets'
@@ -99,6 +101,7 @@ function Shell({ libraryRoot }: { libraryRoot: string }) {
   const details = useApp((s) => s.details)
   const deleting = useApp((s) => s.deleting)
   const dropping = useDropToAdd()
+  const shell = useRef<HTMLDivElement>(null)
   // Android's home-screen widgets: kept up to date, and what a tap on one opens.
   useWidgetSync()
   useWidgetOpenRequests()
@@ -148,8 +151,20 @@ function Shell({ libraryRoot }: { libraryRoot: string }) {
     ])
   }, [libraryRoot])
 
+  const reading = view.name === 'reader'
+  useEffect(() => {
+    if (reading) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isRefreshShortcut(e)) return
+      e.preventDefault()
+      if (!e.repeat) void refresh()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [reading])
+
   return (
-    <div className={styles.shell}>
+    <div ref={shell} className={styles.shell}>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={view.name === 'reader' ? `reader-${view.fingerprint}` : view.name}
@@ -178,6 +193,7 @@ function Shell({ libraryRoot }: { libraryRoot: string }) {
         </motion.div>
       </AnimatePresence>
       <OpeningCoverLayer />
+      {!reading && <PullToRefresh container={shell} />}
       <AnimatePresence>
         {settingsOpen && view.name !== 'reader' && <SettingsSheet />}
         {details && view.name === 'library' && (

@@ -1,19 +1,20 @@
 import { ChevronDown, SlidersVertical } from 'lucide-react'
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useMemo, useState } from 'react'
 import { AppHeader } from '../components/AppHeader'
 import { AuraField } from '../components/AuraField'
 import { IconButton } from '../components/Button'
 import { Cover } from '../components/Cover'
 import { MenuButton } from '../components/Menu'
 import { dayKey, formatMinutes, pluralize } from '../lib/format'
-import { useElementWidth, useToday } from '../lib/hooks'
+import { useToday } from '../lib/hooks'
 import type { Session, YearlyGoal } from '../lib/types'
 import type { LibraryBook } from '../library/model'
 import { useApp } from '../state/app'
 import { useAllBooks } from '../state/library'
 import { useDailyGoal, useStats, useYearlyGoal } from '../state/stats'
-import { accentColor, useAuraFor, useColorScheme, type ColorScheme } from '../theme/aura'
+import { useAuraFor, useColorScheme, type ColorScheme } from '../theme/aura'
 import { GoalDialog } from './GoalDialog'
+import { PEBBLES, bookColor, bookName, hoursPhrase } from './shared'
 import {
   averageMinutesPerReadingDay,
   currentStreak,
@@ -29,46 +30,14 @@ import {
   yearCalendar,
   yearsRead,
   type BookShare,
-  type CalendarDay,
   type DayTotal,
 } from './stats'
 import styles from './stats.module.css'
+import { YearSection } from './YearSection'
 
-const MONTHS = Array.from({ length: 12 }, (_, m) =>
-  new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(2026, m, 1)),
-)
 const weekdayShort = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
-const fullDay = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'long',
-})
-
-/** Organic pebble outlines, picked per day so the calendar doesn't look like a grid of dots. */
-const PEBBLES = [
-  '46% 54% 50% 50% / 52% 48% 52% 48%',
-  '52% 48% 46% 54% / 48% 54% 46% 52%',
-  '50% 50% 54% 46% / 46% 52% 48% 54%',
-  '48% 52% 52% 48% / 54% 46% 50% 50%',
-]
 /** Books named in the legend and the per-book list; the rest are grouped. */
 const NAMED_BOOKS = 4
-
-/** Calendar cells shrink to fit the year on narrower windows, down to this size. */
-const MAX_CELL = 22
-const MIN_CELL = 12
-const CELL_GAP = 2
-const LABEL_WIDTH = 40
-
-/** Pebbles grow with the minutes read, up to an hour and a half. */
-function pebbleSize(minutes: number, cell: number): number {
-  return Math.round((7 + 13 * Math.sqrt(Math.min(minutes, 90) / 90)) * (cell / MAX_CELL))
-}
-
-function hoursPhrase(minutes: number): string {
-  if (minutes < 120) return pluralize(Math.round(minutes), 'minute')
-  return pluralize(Math.round(minutes / 60), 'hour')
-}
 
 /** `pastYear` is null for the current year, here and below. */
 function headline(
@@ -152,7 +121,7 @@ export function StatsView() {
   )
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-refreshable>
       <AuraField placement="top" />
       <AppHeader section="stats" actions={actions} />
       <main className={styles.main}>
@@ -235,6 +204,7 @@ export function StatsView() {
           key={year}
           year={year}
           stats={stats}
+          sessions={sessions}
           focus={focus}
           onFocus={setPicked}
           books={byFingerprint}
@@ -337,175 +307,6 @@ function GoalRing({
       </div>
     </div>
   )
-}
-
-function bookColor(book: LibraryBook | undefined, scheme: ColorScheme): string {
-  return book?.entry.palette ? accentColor(book.entry.palette, scheme) : 'var(--haze)'
-}
-
-function bookName(fingerprint: string | null, books: Map<string, LibraryBook>): string {
-  if (fingerprint === null) return 'Other books'
-  return books.get(fingerprint)?.title ?? 'A book no longer in your library'
-}
-
-function YearSection({
-  year,
-  stats,
-  focus,
-  onFocus,
-  books,
-  scheme,
-}: {
-  year: number
-  stats: {
-    calendar: ReturnType<typeof yearCalendar>
-    days: number
-    minutes: number
-    shares: BookShare[]
-  }
-  focus: string
-  onFocus: (book: string) => void
-  books: Map<string, LibraryBook>
-  scheme: ColorScheme
-}) {
-  const named = stats.shares.filter((s): s is BookShare & { book: string } => s.book !== null)
-  const legend = [
-    { id: 'all', name: 'All books', color: 'var(--haze)' },
-    ...named.map((s) => ({
-      id: s.book,
-      name: bookName(s.book, books),
-      color: bookColor(books.get(s.book), scheme),
-    })),
-  ]
-  const focusColor = legend.find((l) => l.id === focus)?.color ?? 'var(--haze)'
-
-  const [measure, width] = useElementWidth<HTMLDivElement>()
-  const weeks = stats.calendar.weeks.length
-  const fit = Math.floor((width - LABEL_WIDTH) / weeks) - CELL_GAP
-  const cell = width ? Math.max(MIN_CELL, Math.min(MAX_CELL, fit)) : MAX_CELL
-
-  const pebble = (day: CalendarDay | null, index: number) => {
-    if (!day) return <span key={index} className={styles.cell} />
-    const label = fullDay.format(day.date)
-    if (day.future || day.minutes < 1) {
-      return (
-        <span
-          key={day.key}
-          className={styles.cell}
-          data-today={day.today ? '' : undefined}
-          title={day.future ? undefined : `${label}: no reading`}
-        >
-          <span className={styles.dot} data-future={day.future ? '' : undefined} />
-        </span>
-      )
-    }
-    const size = pebbleSize(day.minutes, cell)
-    const highlighted = focus === 'all' || day.book === focus
-    const style: CSSProperties = {
-      width: size,
-      height: size,
-      borderRadius: PEBBLES[day.date.getDate() % PEBBLES.length],
-      background: highlighted ? focusColor : undefined,
-    }
-    return (
-      <span
-        key={day.key}
-        className={styles.cell}
-        data-today={day.today ? '' : undefined}
-        title={`${label}: ${formatMinutes(day.minutes)}${day.book ? `, ${bookName(day.book, books)}` : ''}`}
-      >
-        <span
-          className={styles.dayPebble}
-          data-muted={highlighted ? undefined : ''}
-          style={style}
-        />
-      </span>
-    )
-  }
-
-  return (
-    <section aria-labelledby="year-heading" className={styles.year}>
-      <div className={styles.sectionHeader}>
-        <h2 id="year-heading" className={styles.sectionTitle}>
-          Every day you read
-        </h2>
-        {named.length > 0 && (
-          <div role="radiogroup" aria-label="Show a book" className={styles.legend}>
-            {legend.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                role="radio"
-                aria-checked={l.id === focus}
-                className={styles.legendItem}
-                onClick={() => onFocus(l.id)}
-              >
-                <span className={styles.legendPebble} style={{ background: l.color }} />
-                <span className={styles.legendName}>{l.name}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      <p className={styles.sectionHint}>
-        Each pebble is a day. Bigger pebbles mean more minutes. Hover a pebble to see the day.
-      </p>
-      <div className={styles.calendarScroll} ref={measure}>
-        <div
-          ref={scrollToToday}
-          role="img"
-          aria-label={`Reading days in ${year}: ${pluralize(stats.days, 'day')}, ${hoursPhrase(stats.minutes)} in total`}
-          className={styles.calendar}
-          style={{ '--cell': `${cell}px` } as CSSProperties}
-        >
-          {stats.calendar.months.map((m) => (
-            <span
-              key={m.month}
-              className={styles.month}
-              style={{ left: LABEL_WIDTH + m.column * (cell + CELL_GAP) }}
-              aria-hidden="true"
-            >
-              {MONTHS[m.month]}
-            </span>
-          ))}
-          <span
-            className={styles.weekday}
-            style={{ top: 26 + 0 * (cell + CELL_GAP), lineHeight: `${cell}px` }}
-            aria-hidden="true"
-          >
-            {weekdayShort.format(new Date(2026, 0, 5))}
-          </span>
-          <span
-            className={styles.weekday}
-            style={{ top: 26 + 2 * (cell + CELL_GAP), lineHeight: `${cell}px` }}
-            aria-hidden="true"
-          >
-            {weekdayShort.format(new Date(2026, 0, 7))}
-          </span>
-          <span
-            className={styles.weekday}
-            style={{ top: 26 + 4 * (cell + CELL_GAP), lineHeight: `${cell}px` }}
-            aria-hidden="true"
-          >
-            {weekdayShort.format(new Date(2026, 0, 9))}
-          </span>
-          {stats.calendar.weeks.map((week, w) => (
-            <div key={w} className={styles.week}>
-              {week.map(pebble)}
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
-}
-
-/** Where the year doesn't fit even with small cells, it scrolls; start with today in view. */
-function scrollToToday(calendar: HTMLDivElement | null) {
-  const scroller = calendar?.parentElement
-  const today = calendar?.querySelector<HTMLElement>('[data-today]')
-  if (!scroller || !today) return
-  scroller.scrollLeft = Math.max(0, today.offsetLeft - scroller.clientWidth + 160)
 }
 
 function WeekSection({

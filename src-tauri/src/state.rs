@@ -180,8 +180,9 @@ impl AppState {
         }
     }
 
-    /// Catches up with the folder after the app was in the background, where nothing watches it
-    /// (mobile): rescans the books and reloads reading data that other devices synced meanwhile.
+    /// Catches up with the folder after the app was in the background, where nothing watches it,
+    /// or when the reader asks (mobile): rescans the books and reloads reading data that other
+    /// devices synced meanwhile.
     #[cfg(mobile)]
     pub fn catch_up<R: Runtime>(&self, app: &AppHandle<R>) {
         let Ok(library) = self.library() else {

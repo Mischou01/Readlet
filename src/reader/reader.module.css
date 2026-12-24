@@ -1010,6 +1010,11 @@
     font-size: 13.5px;
   }
 
+  /* Docked: as wide as the popover. */
+  .panel {
+    width: auto;
+  }
+
   .notePreview {
     max-width: none;
     padding: 14px 16px 6px;

@@ -138,7 +138,11 @@ pub async fn choose_library(app: AppHandle, path: String) -> Result<AppInfo> {
 #[tauri::command]
 pub async fn rescan_library(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     state.library()?;
+    #[cfg(desktop)]
     state.request_scan(&app);
+    // Nothing watches the folder there, so what a sync tool delivered is looked for too.
+    #[cfg(mobile)]
+    state.catch_up(&app);
     Ok(())
 }
 

@@ -32,6 +32,8 @@ interface MenuProps {
   align?: 'start' | 'end'
   label: string
   items: MenuEntry[]
+  /** The button that opened it. Pressing that again is the button's business (it closes the menu). */
+  trigger?: Element | null
   onClose: () => void
 }
 
@@ -39,10 +41,11 @@ const GAP = 8
 const MARGIN = 12
 
 /** A popup menu with keyboard support, rendered above everything else. */
-export function Menu({ anchor, align = 'start', label, items, onClose }: MenuProps) {
+export function Menu({ anchor, align = 'start', label, items, trigger, onClose }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
   const close = useLatest(onClose)
+  const opener = useLatest(trigger)
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -61,7 +64,10 @@ export function Menu({ anchor, align = 'start', label, items, onClose }: MenuPro
     const first = ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
     first?.focus()
     const onPointerDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close.current()
+      const target = e.target as Node
+      // Closing on the way down would make the click that follows open it again.
+      if (ref.current?.contains(target) || opener.current?.contains(target)) return
+      close.current()
     }
     const onBlur = () => close.current()
     document.addEventListener('pointerdown', onPointerDown, true)
@@ -72,7 +78,7 @@ export function Menu({ anchor, align = 'start', label, items, onClose }: MenuPro
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('resize', onBlur)
     }
-  }, [close])
+  }, [close, opener])
 
   const onKeyDown = (e: KeyboardEvent) => {
     const buttons = Array.from(
@@ -163,7 +169,7 @@ interface MenuButtonProps {
   children: ReactNode
 }
 
-/** A button that opens a `Menu` below itself and returns focus when it closes. */
+/** A button that opens a `Menu` below itself, or closes it, and gets the focus back after. */
 export function MenuButton({
   label,
   items,
@@ -174,7 +180,11 @@ export function MenuButton({
   children,
 }: MenuButtonProps) {
   const button = useRef<HTMLButtonElement>(null)
-  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const [opened, setOpened] = useState<{ anchor: DOMRect; trigger: HTMLButtonElement } | null>(null)
+  const close = () => {
+    setOpened(null)
+    button.current?.focus()
+  }
   return (
     <>
       <button
@@ -182,24 +192,28 @@ export function MenuButton({
         type="button"
         className={className}
         aria-haspopup="menu"
-        aria-expanded={anchor !== null}
+        aria-expanded={opened !== null}
         aria-label={title ? undefined : label}
         title={title}
         disabled={disabled}
-        onClick={() => setAnchor(button.current?.getBoundingClientRect() ?? null)}
+        onClick={(e) => {
+          if (opened) close()
+          else {
+            const trigger = e.currentTarget
+            setOpened({ anchor: trigger.getBoundingClientRect(), trigger })
+          }
+        }}
       >
         {children}
       </button>
-      {anchor && (
+      {opened && (
         <Menu
-          anchor={anchor}
+          anchor={opened.anchor}
+          trigger={opened.trigger}
           align={align}
           label={label}
           items={items}
-          onClose={() => {
-            setAnchor(null)
-            button.current?.focus()
-          }}
+          onClose={close}
         />
       )}
     </>

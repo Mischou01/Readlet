@@ -29,8 +29,27 @@ interface PopoverProps {
 
 const GAP = 10
 const MARGIN = 12
+const OFF_SCREEN = { left: -9999, top: -9999 }
 
-/** A floating glass panel next to a rect, flipped and clamped to stay on screen. */
+/** Keeps the popover within the window, clear of the system bars (only CSS knows their size). */
+function onScreen({
+  left,
+  top,
+  width,
+  height,
+}: Record<'left' | 'top' | 'width' | 'height', number>) {
+  const within = (at: number, size: number, start: string, end: string) =>
+    `max(${MARGIN}px + var(--safe-${start}), min(${at}px, 100% - ${size + MARGIN}px - var(--safe-${end})))`
+  return {
+    left: within(left, width, 'left', 'right'),
+    top: within(top, height, 'top', 'bottom'),
+  }
+}
+
+/**
+ * A floating glass panel next to a rect, flipped and clamped to stay on screen, also when its
+ * content grows (a definition arriving) or the window changes size.
+ */
 export function Popover({
   anchor,
   placement = 'above',
@@ -44,30 +63,45 @@ export function Popover({
   docked,
 }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
+  const [position, setPosition] = useState<{
+    left: number
+    top: number
+    width: number
+    height: number
+  } | null>(null)
   const close = useLatest(onClose)
   useEscape(onClose)
 
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || docked) return
-    const { width, height } = el.getBoundingClientRect()
-    const above = anchor.top - height - GAP
-    const below = anchor.bottom + GAP
-    let top =
-      placement === 'above'
-        ? above >= MARGIN
-          ? above
-          : below
-        : below + height <= innerHeight - MARGIN
-          ? below
-          : above
-    top = Math.min(Math.max(MARGIN, top), innerHeight - height - MARGIN)
-    const left = Math.min(
-      Math.max(MARGIN, anchor.left + anchor.width / 2 - width / 2),
-      innerWidth - width - MARGIN,
-    )
-    setPosition({ left, top })
+    const place = () => {
+      const { offsetWidth: width, offsetHeight: height } = el
+      const above = anchor.top - height - GAP
+      const below = anchor.bottom + GAP
+      const fits = {
+        above: above >= MARGIN,
+        below: below + height <= innerHeight - MARGIN,
+      }
+      const other = placement === 'above' ? 'below' : 'above'
+      const roomier = anchor.top > innerHeight - anchor.bottom ? 'above' : 'below'
+      const side = fits[placement] ? placement : fits[other] ? other : roomier
+      const top = side === 'above' ? above : below
+      const left = anchor.left + anchor.width / 2 - width / 2
+      setPosition((p) =>
+        p && p.left === left && p.top === top && p.width === width && p.height === height
+          ? p
+          : { left, top, width, height },
+      )
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(el)
+    window.addEventListener('resize', place)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', place)
+    }
   }, [anchor, placement, docked])
 
   useEffect(() => {
@@ -85,9 +119,7 @@ export function Popover({
       role={role}
       aria-label={label}
       className={`${styles.popover} ${docked ? styles.docked : ''} ${className ?? ''}`}
-      style={
-        docked ? style : { left: position?.left ?? -9999, top: position?.top ?? -9999, ...style }
-      }
+      style={docked ? style : { ...(position ? onScreen(position) : OFF_SCREEN), ...style }}
       initial={{ opacity: 0, y: docked ? 12 : placement === 'above' ? 4 : -4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.14 }}
