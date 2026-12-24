@@ -75,6 +75,8 @@
   --keyboard-inset: 0px;
   /* Room to leave at the bottom of a page for the navigation dock (phones only). */
   --dock-space: 0px;
+  /* How far up a bar floating at the bottom of the page reaches (src/lib/bottomBar.ts). */
+  --bottom-bar: 0px;
 }
 
 @media (max-width: 640px) {

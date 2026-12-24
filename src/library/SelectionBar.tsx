@@ -1,8 +1,10 @@
 import { ChevronDown, LibraryBig, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { motion } from 'motion/react'
+import { useRef } from 'react'
 import { IconButton } from '../components/Button'
 import { MenuButton, type MenuEntry } from '../components/Menu'
 import { pluralize } from '../lib/format'
+import { useBottomBar } from '../lib/bottomBar'
 import styles from './library.module.css'
 
 interface SelectionBarProps {
@@ -20,8 +22,11 @@ interface SelectionBarProps {
 /** Floats at the bottom of the library while books are being selected. */
 export function SelectionBar(props: SelectionBarProps) {
   const { count, total, shelfItems, statusItems, moreItems, onSelectAll, onDelete, onDone } = props
+  const bar = useRef<HTMLDivElement>(null)
+  useBottomBar(bar)
   return (
     <motion.div
+      ref={bar}
       role="toolbar"
       aria-label="Selected books"
       className={styles.selectionBar}
