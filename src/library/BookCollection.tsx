@@ -37,6 +37,7 @@ import {
   elsewhereLabel,
   filterBooks,
   groupBySeries,
+  placeElsewhere,
   seriesAnchor,
   sortBooks,
   type LibraryBook,
@@ -68,8 +69,9 @@ interface ShelfDialogState {
 }
 
 /**
- * The tabs, sort and view controls, and the books themselves: this device's, then the ones only
- * other devices have (`elsewhere`), which can be looked at but not opened here.
+ * The tabs, sort and view controls, and the books themselves. The ones only other devices have
+ * (`elsewhere`), which can be looked at but not opened here, are among this device's on a shelf
+ * and in a series, and in a section of their own otherwise.
  */
 export function BookCollection({
   books,
@@ -85,27 +87,40 @@ export function BookCollection({
   const update = usePreferences((s) => s.update)
   const shelves = useVisibleShelves()
   const shelf = shelves.find((s) => s.id === shelfId) ?? null
-  const [menu, setMenu] = useState<{ book: LibraryBook; anchor: MenuAnchor } | null>(null)
+  const [menu, setMenu] = useState<{
+    book: LibraryBook
+    anchor: MenuAnchor
+    trigger: Element | null
+  } | null>(null)
   const [shelfDialog, setShelfDialog] = useState<ShelfDialogState | null>(null)
   const [seriesDialog, setSeriesDialog] = useState<string[] | null>(null)
 
+  const { among, apart } = useMemo(
+    () => placeElsewhere(books, elsewhere, { shelf, sort }),
+    [books, elsewhere, shelf, sort],
+  )
+  const shown = useMemo(() => [...books, ...among], [books, among])
   const counts = useMemo(() => {
     const c: Record<LibraryTab, number> = { all: 0, reading: 0, toRead: 0, finished: 0 }
-    for (const b of filterBooks(books, { tab: 'all', query, shelf })) {
+    for (const b of filterBooks(shown, { tab: 'all', query, shelf })) {
       c.all += 1
       c[b.status] += 1
     }
     return c
-  }, [books, query, shelf])
+  }, [shown, query, shelf])
 
   const visible = useMemo(
-    () => sortBooks(filterBooks(books, { tab, query, shelf }), sort),
-    [books, tab, query, shelf, sort],
+    () => sortBooks(filterBooks(shown, { tab, query, shelf }), sort),
+    [shown, tab, query, shelf, sort],
   )
-  const visibleIds = useMemo(() => visible.map((b) => b.fingerprint), [visible])
+  // Only this device's books can be selected: the others have no file to act on.
+  const selectable = useMemo(
+    () => visible.filter((b) => !b.elsewhere).map((b) => b.fingerprint),
+    [visible],
+  )
   const visibleElsewhere = useMemo(
-    () => sortBooks(filterBooks(elsewhere, { tab, query, shelf }), sort),
-    [elsewhere, tab, query, shelf, sort],
+    () => sortBooks(filterBooks(apart, { tab, query, shelf }), sort),
+    [apart, tab, query, shelf, sort],
   )
   // A search looks everywhere, folded or not.
   const searching = query.trim() !== ''
@@ -116,7 +131,7 @@ export function BookCollection({
     const grouped = groupBySeries(visible)
     return grouped.some((g) => g.series) ? grouped : null
   }, [sort, visible])
-  const selection = useBookSelection(visibleIds)
+  const selection = useBookSelection(selectable)
   const longPress = useLongPressSelect(selection)
 
   const shelfItems: MenuEntry[] = [
@@ -157,8 +172,10 @@ export function BookCollection({
     const anchor =
       e.type === 'contextmenu' && (e.clientX || e.clientY)
         ? { x: e.clientX, y: e.clientY }
-        : (e.currentTarget as HTMLElement).getBoundingClientRect()
-    setMenu({ book, anchor })
+        : e.currentTarget.getBoundingClientRect()
+    const trigger = e.type === 'click' ? e.currentTarget : null
+    // Pressing the button of the menu that's open closes it.
+    setMenu((open) => (trigger && open?.trigger === trigger ? null : { book, anchor, trigger }))
   }
 
   // Ctrl/Cmd-click and Shift-click select (as in a file manager); while selecting, clicks do.
@@ -189,12 +206,11 @@ export function BookCollection({
       : [menu?.book.fingerprint ?? '']
   const selectionContext = menuContext(selection.exit)
 
-  // Only this device's books can be selected: the others have no file to act on.
-  const renderBooks = (list: LibraryBook[], inSeries: boolean, selectable = true) => (
+  const renderBooks = (list: LibraryBook[], inSeries: boolean) => (
     <ul
       className={layout === 'grid' ? styles.grid : styles.list}
-      data-selecting={(selectable && selection.selecting) || undefined}
-      {...(selectable ? longPress : {})}
+      data-selecting={selection.selecting || undefined}
+      {...longPress}
     >
       {list.map((book) => {
         const Item = layout === 'grid' ? BookTile : BookRow
@@ -203,7 +219,7 @@ export function BookCollection({
             key={book.fingerprint}
             book={book}
             inSeries={inSeries}
-            selection={selectable ? selection : undefined}
+            selection={book.elsewhere ? undefined : selection}
             onClick={onBookClick}
             onMenu={openMenu}
           />
@@ -235,7 +251,7 @@ export function BookCollection({
           </MenuButton>
         </div>
         <div className={styles.barActions}>
-          {!selection.selecting && visible.length > 0 && (
+          {!selection.selecting && selectable.length > 0 && (
             <button type="button" className={styles.dropdown} onClick={() => selection.start()}>
               Select
             </button>
@@ -314,13 +330,14 @@ export function BookCollection({
             )}
             <span>{pluralize(visibleElsewhere.length, 'book')}</span>
           </h2>
-          {showElsewhere && renderBooks(visibleElsewhere, false, false)}
+          {showElsewhere && renderBooks(visibleElsewhere, false)}
         </section>
       )}
 
       {menu && (
         <Menu
           anchor={menu.anchor}
+          trigger={menu.trigger}
           align="end"
           label={
             menuTargets.length > 1
@@ -355,7 +372,7 @@ export function BookCollection({
         {selection.selecting && (
           <SelectionBar
             count={selection.selected.length}
-            total={visible.length}
+            total={selectable.length}
             onSelectAll={selection.selectAll}
             onDone={selection.exit}
             shelfItems={shelfMenuItems(selection.selected, selectionContext)}
@@ -441,7 +458,7 @@ function BookTile({ book, inSeries, selection, onClick, onMenu }: ItemProps) {
   return (
     <li
       className={styles.tile}
-      data-fingerprint={book.fingerprint}
+      data-fingerprint={selection && book.fingerprint}
       data-selected={selected || undefined}
       data-elsewhere={book.elsewhere ? '' : undefined}
       onContextMenu={(e) => onMenu(book, e)}
@@ -494,7 +511,7 @@ function BookRow({ book, inSeries, selection, onClick, onMenu }: ItemProps) {
   return (
     <li
       className={styles.row}
-      data-fingerprint={book.fingerprint}
+      data-fingerprint={selection && book.fingerprint}
       data-selected={selected || undefined}
       data-elsewhere={book.elsewhere ? '' : undefined}
       onContextMenu={(e) => onMenu(book, e)}

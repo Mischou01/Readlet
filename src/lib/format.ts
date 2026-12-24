@@ -81,6 +81,11 @@ export function formatSince(ms: number, now = Date.now()): string {
   return `${when} at ${timeOfDay.format(ms)}`
 }
 
+/** "20:14 – 20:52", or a single time when both are in the same minute. */
+export function formatTimeRange(start: number, end: number): string {
+  return timeOfDay.formatRange(start, Math.max(start, end))
+}
+
 /** Local calendar day as `YYYY-MM-DD`. */
 export function dayKey(ms: number): string {
   const d = new Date(ms)

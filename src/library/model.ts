@@ -158,6 +158,31 @@ export function groupBySeries(sorted: LibraryBook[]): SeriesGroup[] {
   return groups
 }
 
+/**
+ * Where the other devices' books go in the library: with this device's where they belong together
+ * (all of the shelf being shown, or in a series this device has books of when sorted by series),
+ * and apart otherwise.
+ */
+export function placeElsewhere(
+  books: LibraryBook[],
+  elsewhere: LibraryBook[],
+  { shelf, sort }: { shelf: Shelf | null; sort: LibrarySort },
+): { among: LibraryBook[]; apart: LibraryBook[] } {
+  if (shelf) {
+    const onShelf = new Set(shelf.books)
+    return { among: elsewhere.filter((b) => onShelf.has(b.fingerprint)), apart: [] }
+  }
+  if (sort !== 'series') return { among: [], apart: elsewhere }
+  const local = new Set(books.map((b) => seriesKey(b.entry.series)))
+  local.delete('')
+  const among: LibraryBook[] = []
+  const apart: LibraryBook[] = []
+  for (const book of elsewhere) {
+    ;(local.has(seriesKey(book.entry.series)) ? among : apart).push(book)
+  }
+  return { among, apart }
+}
+
 /** The element id of a series' group in the library, for scrolling to it. */
 export function seriesAnchor(series: string | null): string {
   return `series-${encodeURIComponent(seriesKey(series)).replace(/%/g, '')}`

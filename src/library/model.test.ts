@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { book, highlight } from '../test/fixtures'
-import { filterBooks, groupBySeries, pickCurrentBook, sortBooks, statusOf } from './model'
+import {
+  filterBooks,
+  groupBySeries,
+  pickCurrentBook,
+  placeElsewhere,
+  sortBooks,
+  statusOf,
+} from './model'
 
 const progress = (fraction: number, updatedAt: number) => ({ cfi: 'x', fraction, updatedAt })
 
@@ -148,5 +155,31 @@ describe('series', () => {
       ['the expanse', 3],
       [null, 1],
     ])
+  })
+})
+
+describe('placeElsewhere', () => {
+  const here = [book({ fingerprint: 'a1', series: 'The Expanse' }), book({ fingerprint: 'x' })]
+  const there = [
+    book({ fingerprint: 'a2', series: 'the  expanse' }),
+    book({ fingerprint: 'w1', series: 'Silo' }),
+    book({ fingerprint: 'y' }),
+  ]
+  const place = (shelf: string[] | null, sort: 'series' | 'title') => {
+    const { among, apart } = placeElsewhere(here, there, {
+      shelf: shelf && { id: 's', name: 'Shelf', books: shelf, updatedAt: 0 },
+      sort,
+    })
+    return [among.map((b) => b.fingerprint), apart.map((b) => b.fingerprint)]
+  }
+
+  it('puts books in a series this device has with it, when sorted by series', () => {
+    expect(place(null, 'series')).toEqual([['a2'], ['w1', 'y']])
+    expect(place(null, 'title')).toEqual([[], ['a2', 'w1', 'y']])
+  })
+
+  it('puts the books on a shelf with the others on it, however they are sorted', () => {
+    expect(place(['x', 'y'], 'title')).toEqual([['y'], []])
+    expect(place(['x', 'y'], 'series')).toEqual([['y'], []])
   })
 })

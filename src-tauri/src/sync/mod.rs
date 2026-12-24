@@ -407,9 +407,10 @@ fn work(app: &AppHandle, triggers: &Receiver<Trigger>) {
             service.update_status(app, |status| status.syncing = true);
         }
         let result = service.pass(app, pass);
-        service.update_status(app, |status| status.syncing = false);
+        // Together with how it went, so the UI knows by the time it hears the pass is over.
         match result {
             Ok(()) => {
+                service.update_status(app, |status| status.syncing = false);
                 failures = 0;
                 blocked = false;
                 if pass == Pass::Full {
@@ -425,6 +426,7 @@ fn work(app: &AppHandle, triggers: &Receiver<Trigger>) {
                 next_full = Instant::now() + backoff(failures);
                 let message = e.to_string();
                 service.update_status(app, |status| {
+                    status.syncing = false;
                     status.error = Some(message);
                     status.needs_reconnect = reconnect;
                 });

@@ -218,6 +218,44 @@ export function yearCalendar(
   return { weeks, months }
 }
 
+export interface DayBook {
+  book: string
+  minutes: number
+  /** When it was read, in order; sittings a few minutes apart count as one. */
+  times: { start: number; end: number }[]
+  /** Where in the book the day started and ended (0–1). */
+  from: number
+  to: number
+}
+
+const SAME_SITTING_MS = 10 * 60_000
+
+/** What was read on a day (a `dayKey`), the most-read book first. */
+export function dayBooks(sessions: readonly Session[], key: string): DayBook[] {
+  const books = new Map<string, DayBook>()
+  const read = sessions.filter((s) => s.activeMs > 0 && dayKey(s.start) === key)
+  for (const s of read.sort((a, b) => a.start - b.start)) {
+    const minutes = s.activeMs / 60_000
+    const book = books.get(s.book)
+    if (!book) {
+      books.set(s.book, {
+        book: s.book,
+        minutes,
+        times: [{ start: s.start, end: s.end }],
+        from: s.startFraction,
+        to: s.endFraction,
+      })
+      continue
+    }
+    book.minutes += minutes
+    book.to = s.endFraction
+    const last = book.times[book.times.length - 1]
+    if (last && s.start - last.end < SAME_SITTING_MS) last.end = Math.max(last.end, s.end)
+    else book.times.push({ start: s.start, end: s.end })
+  }
+  return [...books.values()].sort((a, b) => b.minutes - a.minutes)
+}
+
 export interface BookShare {
   /** A fingerprint, or `null` for the remaining books together. */
   book: string | null

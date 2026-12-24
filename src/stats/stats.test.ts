@@ -3,6 +3,7 @@ import { session } from '../test/fixtures'
 import {
   averageMinutesPerReadingDay,
   currentStreak,
+  dayBooks,
   dayTotals,
   favouriteTimeOfDay,
   goalInYear,
@@ -141,5 +142,29 @@ describe('topBooks', () => {
       { book: null, minutes: 10 },
     ])
     expect(topBooks(sessions, 4)).toHaveLength(4)
+  })
+})
+
+describe('dayBooks', () => {
+  it('adds up each book of the day, most-read first, joining sittings close together', () => {
+    const evening = at(9, 5, 20)
+    const later = new Date(evening.getTime() + 25 * 60_000)
+    const morning = at(9, 5, 8)
+    const books = dayBooks(
+      [
+        session(later, 10, { startFraction: 0.3, endFraction: 0.4 }),
+        session(evening, 20, { startFraction: 0.2, endFraction: 0.3 }),
+        session(morning, 5, { startFraction: 0.1, endFraction: 0.2 }),
+        session(morning, 50, { book: 'fp-2' }),
+        session(at(9, 6), 90),
+      ],
+      '2026-10-05',
+    )
+    expect(books.map((b) => [b.book, b.minutes, b.times.length])).toEqual([
+      ['fp-2', 50, 1],
+      ['fp-1', 35, 2],
+    ])
+    expect(books[1]).toMatchObject({ from: 0.1, to: 0.4 })
+    expect(books[1]?.times[1]?.end).toBe(later.getTime() + 10 * 60_000)
   })
 })

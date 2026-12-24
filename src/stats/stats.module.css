@@ -229,16 +229,19 @@
   text-overflow: ellipsis;
 }
 
+.calendarBox {
+  position: relative;
+  margin-top: 22px;
+}
+
 .calendarScroll {
   overflow-x: auto;
-  margin-top: 22px;
   padding-bottom: 6px;
 }
 
 .calendar {
   position: relative;
   display: flex;
-  gap: 2px;
   width: max-content;
   padding: 26px 0 0 40px;
 }
@@ -260,18 +263,37 @@
 .week {
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
-.cell {
+/* The days touch, so there are no gaps for the pointer or a finger to fall into. */
+.day {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--cell, 22px);
-  height: var(--cell, 22px);
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  border: none;
+  border-radius: 30%;
+  background: transparent;
+}
+
+button.day:focus-visible {
+  outline-offset: -1px;
+}
+
+@media (hover: hover) {
+  button.day:hover {
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+}
+
+.day[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
 .dot {
+  flex: none;
   width: 4px;
   height: 4px;
   border-radius: 50%;
@@ -282,12 +304,109 @@
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
+.dot[data-today] {
+  background: var(--ink);
+}
+
 .dayPebble {
   transition: background-color 400ms var(--ease-out);
 }
 
 .dayPebble[data-muted] {
   background: color-mix(in srgb, var(--haze) 38%, transparent);
+}
+
+/* Follows the pointer from day to day, so it doesn't fade or wait. */
+.dayTip {
+  position: absolute;
+  z-index: 3;
+  max-width: min(280px, 100%);
+  padding: 8px 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 12px;
+  background: var(--solid);
+  box-shadow: var(--glass-shadow);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.dayTip strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.dayTip span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--haze);
+}
+
+/* The chosen day, below the calendar. */
+.dayPanel {
+  max-width: 640px;
+  margin-top: 18px;
+  padding: 10px 10px 16px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-card);
+  background: var(--glass);
+}
+
+.dayHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: center;
+}
+
+.dayHeader h3 {
+  font-size: 15.5px;
+  font-weight: 650;
+}
+
+.dayHeader p {
+  font-size: 13.5px;
+  color: var(--haze);
+}
+
+.dayBooks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0 12px;
+  list-style: none;
+}
+
+.dayBook {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.dayBook > :first-child {
+  flex: none;
+}
+
+.dayBookText {
+  flex: 1;
+  min-width: 0;
+}
+
+.dayBookName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14.5px;
+  font-weight: 550;
+}
+
+.dayBookHint {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--haze);
 }
 
 .columns {

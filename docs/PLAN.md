@@ -39,7 +39,7 @@ Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 
 Automated: 136 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
 its merge rules, sync, `book://`, the SSIP client, the Android events, the aura, covers, settings
-and command validation) and 160 Vitest tests (library model and series, highlights and Markdown
+and command validation) and 174 Vitest tests (library model and series, highlights and Markdown
 export, stats, resurfacing, TOC labels, CSP, zoom, selections, jumps, widgets, formatting).
 CI runs both on every push.
 
@@ -265,6 +265,10 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 - Statuses: reading, to read, finished
 - Shelves and series grouping: sorting by series puts each series under its name, in reading
   order, and the books in none under "Not in a series"
+- Books only other devices have, marked with where they are: among the others on a shelf and in a
+  series this device has books of, and in a foldable section of their own otherwise
+- Refreshing: pulling the page down on a phone, R or Ctrl+R on a keyboard. Rescans the folder and
+  syncs, from the library, highlights and stats
 - Drag and drop to add a book (it is copied into the folder)
 - A details sheet per book: cover, series, status and progress, description, publisher, dates,
   identifier and file
@@ -294,7 +298,8 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 - Active-time sessions: a session pauses after 2 minutes idle or when the window loses focus
 - Daily minutes, streak, words per minute and time per book
 - A yearly goal, in books or minutes
-- The pebble calendar
+- The pebble calendar: pointing at a day names it; picking one (tap, click or arrow keys) lists the
+  books read, when, and how far
 - Looking back at earlier years, each against the goal it had (D27)
 
 **Highlights hub (extra):**

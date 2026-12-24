@@ -70,7 +70,7 @@ export function LibraryView() {
 
   const empty = loaded && !scanning && books.length === 0
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-refreshable>
       <AuraField placement="top" />
       <AppHeader section="library" actions={actions} />
       <main className={styles.main}>

@@ -44,6 +44,11 @@ interface LibraryState {
   setScanning: (scanning: boolean) => void
   /** Scans the folder because the reader asked to, and reports what changed. */
   rescan: () => void
+  /**
+   * Scans the folder as part of a refresh (state/refresh.ts), speaking up only if books came or
+   * went, or if it failed. Resolves when it's done, with whether the reader was told anything.
+   */
+  scanQuietly: () => Promise<boolean>
   /** Reports which books came or went since the last scan. */
   scanFinished: (report: ScanReport) => Promise<void>
   setStatus: (fingerprint: string, status: ReadingStatus) => Promise<void>
@@ -66,6 +71,14 @@ export function expectDeleted(fingerprints: string[], expected = true) {
     if (expected) deletedBooks.add(fp)
     else deletedBooks.delete(fp)
   }
+}
+
+/** What's waiting for the scan in progress to finish (`scanQuietly`). */
+const scanWaiters = new Set<(told: boolean) => void>()
+
+function settleScan(told: boolean) {
+  for (const resolve of scanWaiters) resolve(told)
+  scanWaiters.clear()
 }
 
 /** Keeps the next scan from announcing these files (names in the folder) a second time. */
@@ -150,7 +163,11 @@ export const useLibrary = create<LibraryState>((set, get) => ({
       return { books }
     })
   },
-  setScanning: (scanning) => set({ scanning }),
+  setScanning: (scanning) => {
+    set({ scanning })
+    // Called off without a report: the scan failed, and the reader has been told.
+    if (!scanning) settleScan(true)
+  },
   rescan: () => {
     set({ scanning: true, rescanRequested: true })
     useToasts.getState().show({ message: 'Looking for new books' })
@@ -159,12 +176,21 @@ export const useLibrary = create<LibraryState>((set, get) => ({
       showError(`Couldn’t look for new books: ${toAppError(e).message}`)
     })
   },
+  scanQuietly: () => {
+    set({ scanning: true })
+    const done = new Promise<boolean>((resolve) => scanWaiters.add(resolve))
+    api.rescanLibrary().catch((e: unknown) => {
+      showError(`Couldn’t look for new books: ${toAppError(e).message}`)
+      get().setScanning(false)
+    })
+    return done
+  },
   scanFinished: async (report) => {
     const { books: before, loaded, rescanRequested: requested } = get()
     set({ scanning: false, rescanRequested: false, lastScan: report })
     await get().refreshBooks()
     // The first scan of a new folder finds everything; that isn't news.
-    if (!requested && (!loaded || Object.keys(before).length === 0)) return
+    if (!requested && (!loaded || Object.keys(before).length === 0)) return settleScan(false)
     const changes = scanChanges(before, get().books)
     changes.added = changes.added.filter(
       (b) => !announcedFiles.delete(b.path.split('/').pop() ?? b.path),
@@ -174,6 +200,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     for (const fp of Object.keys(get().books)) deletedBooks.delete(fp)
     const message = scanMessage(changes, requested)
     if (message) useToasts.getState().show({ message })
+    settleScan(message !== null)
   },
   setStatus: async (fingerprint, status) => {
     get().putRecord(await api.setStatus(fingerprint, status))

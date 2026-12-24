@@ -281,6 +281,7 @@ export function BookmarkNameDialog({
 
 interface DefinitionPopoverProps {
   anchor: DOMRect
+  docked: boolean
   selection: string
   language: string | null
   onOpenExternal: (url: string) => void
@@ -296,6 +297,7 @@ type LookupState =
 /** Wiktionary definitions. The first lookup asks before anything leaves the computer. */
 export function DefinitionPopover({
   anchor,
+  docked,
   selection,
   language,
   onOpenExternal,
@@ -324,7 +326,13 @@ export function DefinitionPopover({
   }, [state.status, word, language])
 
   return (
-    <Popover anchor={anchor} placement="below" label={`Definition of ${word}`} onClose={onClose}>
+    <Popover
+      anchor={anchor}
+      placement="below"
+      label={`Definition of ${word}`}
+      docked={docked}
+      onClose={onClose}
+    >
       <div className={styles.panel}>
         <h2>{word}</h2>
         {state.status === 'ask' && (

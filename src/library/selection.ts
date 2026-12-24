@@ -108,7 +108,8 @@ const LONG_PRESS_SLOP = 10
 /**
  * Pressing and holding a book with a finger selects it (or adds it to the selection), as in
  * Android's own apps; the menu a long press would open is for the mouse's right button. The
- * handlers go on the list, and each book's element carries `data-fingerprint`.
+ * handlers go on the list, and the element of each book that can be selected carries
+ * `data-fingerprint`.
  */
 export function useLongPressSelect(selection: BookSelection) {
   const press = useRef<{ timer: number; x: number; y: number } | null>(null)
@@ -151,7 +152,8 @@ export function useLongPressSelect(selection: BookSelection) {
       e.stopPropagation()
     },
     onContextMenuCapture: (e: MouseEvent) => {
-      if (!touch.current) return
+      const book = (e.target as HTMLElement).closest('[data-fingerprint]')
+      if (!touch.current || !book) return
       e.preventDefault()
       e.stopPropagation()
     },

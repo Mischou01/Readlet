@@ -12,7 +12,7 @@ import { newId } from '../lib/ids'
 import { api, toAppError } from '../lib/ipc'
 import { bookTitle } from '../lib/text'
 import { isBackGesture, useOnHide, usePhoneLayout, useTouchScreen } from '../lib/platform'
-import { handleWindowShortcut } from '../lib/window'
+import { handleWindowShortcut, isTypingTarget } from '../lib/window'
 import type { Annotation, BookRecord, HighlightColor } from '../lib/types'
 import { FINISHED_FRACTION, liveAnnotations, statusOf } from '../library/model'
 import { useApp } from '../state/app'
@@ -109,13 +109,6 @@ function useWindowWidth(): number {
     }
   }, [])
   return width
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null
-  return !!el?.closest?.(
-    'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]',
-  )
 }
 
 export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }: ReaderViewProps) {
@@ -1248,6 +1241,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
       {definition && (
         <DefinitionPopover
           anchor={definition.rect}
+          docked={phone}
           selection={definition.text}
           language={entry?.language ?? null}
           onOpenExternal={(url) => void openUrl(url)}
