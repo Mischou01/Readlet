@@ -26,6 +26,8 @@ export interface OpeningCover {
 export interface Notice {
   title: string
   message: string
+  /** What can be done about it, instead of just acknowledging it. */
+  action?: { label: string; run: () => void }
 }
 
 export interface PendingDelete {

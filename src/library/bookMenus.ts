@@ -7,6 +7,7 @@ import { pluralize } from '../lib/format'
 import { isAndroid } from '../lib/platform'
 import type { ReadingStatus, Shelf } from '../lib/types'
 import { useApp } from '../state/app'
+import { currentDelivery, getBook, stopGetting } from '../state/wanted'
 import { openBook, revealBook } from './actions'
 import type { LibraryBook } from './model'
 import { setStatusOf, shelfHasAll, toggleShelf } from './shelves'
@@ -77,7 +78,14 @@ export function moreItems(fingerprints: string[], ctx: BookMenuContext): MenuEnt
   if (book && book.elsewhere) {
     // On another device only: its details and highlights are here, its file isn't. Its details
     // are edited where the file is.
+    const delivery = currentDelivery(book)
     return [
+      ...(delivery === 'available'
+        ? [{ id: 'get', label: 'Get this book', onSelect: then(() => void getBook(book)) }]
+        : []),
+      ...(delivery === 'waiting'
+        ? [{ id: 'stop', label: 'Stop waiting', onSelect: then(() => void stopGetting(book)) }]
+        : []),
       {
         id: 'details',
         label: 'About this book',

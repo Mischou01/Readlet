@@ -29,6 +29,7 @@ import { useLibrary } from './state/library'
 import { refresh } from './state/refresh'
 import { useStats } from './state/stats'
 import { followSync } from './state/sync'
+import { followWanted, useWanted } from './state/wanted'
 import { useWidgetOpenRequests, useWidgetSync } from './state/widgets'
 import { showError } from './state/toasts'
 import { StatsView } from './stats/StatsView'
@@ -123,12 +124,15 @@ function Shell({ libraryRoot }: { libraryRoot: string }) {
       events.onLibraryChanged(async (report) => {
         await useLibrary.getState().scanFinished(report)
         void indexPendingBooks()
+        // A book that was asked for may be here now.
+        void useWanted.getState().load()
       }),
       events.onScanFailed((e) => {
         useLibrary.getState().setScanning(false)
         showError(`Couldn’t read your books folder: ${e.message}`)
       }),
       followSync(),
+      followWanted(),
       events.onStoreChanged(async (changes) => {
         try {
           const library = useLibrary.getState()
@@ -207,13 +211,27 @@ function Shell({ libraryRoot }: { libraryRoot: string }) {
           description={notice.message}
           onClose={() => useApp.getState().setNotice(null)}
           actions={
-            <Button
-              variant="primary"
-              size="small"
-              onClick={() => useApp.getState().setNotice(null)}
-            >
-              OK
-            </Button>
+            <>
+              <Button
+                variant={notice.action ? 'quiet' : 'primary'}
+                size="small"
+                onClick={() => useApp.getState().setNotice(null)}
+              >
+                {notice.action ? 'Not now' : 'OK'}
+              </Button>
+              {notice.action && (
+                <Button
+                  variant="primary"
+                  size="small"
+                  onClick={() => {
+                    useApp.getState().setNotice(null)
+                    notice.action?.run()
+                  }}
+                >
+                  {notice.action.label}
+                </Button>
+              )}
+            </>
           }
         />
       )}

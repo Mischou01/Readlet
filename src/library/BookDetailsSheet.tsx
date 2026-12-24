@@ -1,4 +1,4 @@
-import { FolderOpen, Highlighter, PencilLine, Play, Trash2 } from 'lucide-react'
+import { CloudDownload, FolderOpen, Highlighter, PencilLine, Play, Trash2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { Button, IconButton } from '../components/Button'
 import { Cover } from '../components/Cover'
@@ -22,10 +22,11 @@ import type { ReadingStatus } from '../lib/types'
 import { useApp } from '../state/app'
 import { useLibraryBook } from '../state/library'
 import { usePreferences } from '../state/preferences'
+import { deliveryHint, getBook, stopGetting, useDelivery } from '../state/wanted'
 import { openBook, revealBook } from './actions'
 import styles from './details.module.css'
 import { EditDetails } from './EditDetailsForm'
-import { seriesAnchor } from './model'
+import { seriesAnchor, type LibraryBook } from './model'
 
 /** Shows the library sorted by series, scrolled to this one. */
 function showSeries(series: string) {
@@ -44,6 +45,36 @@ const STATUS_LABELS: Record<ReadingStatus, string> = {
   toRead: 'To read',
   reading: 'Reading',
   finished: 'Finished',
+}
+
+/** Where a book only other devices have is, and getting it from there. */
+function GetBook({ book, devices }: { book: LibraryBook; devices: string[] }) {
+  const delivery = useDelivery(book) ?? 'noSync'
+  // What it's waiting for names the devices already.
+  const coming = delivery === 'waiting' || delivery === 'arriving'
+  return (
+    <>
+      <p className={styles.elsewhere} role="status">
+        {!coming && `On ${formatList(devices)}. `}
+        {deliveryHint(delivery, devices)}
+      </p>
+      {delivery === 'available' && (
+        <Button
+          variant="primary"
+          size="small"
+          icon={<CloudDownload size={16} strokeWidth={1.8} aria-hidden="true" />}
+          onClick={() => void getBook(book)}
+        >
+          Get this book
+        </Button>
+      )}
+      {delivery === 'waiting' && (
+        <Button size="small" onClick={() => void stopGetting(book)}>
+          Stop waiting
+        </Button>
+      )}
+    </>
+  )
 }
 
 /** Descriptions longer than this many characters are folded until "More" is pressed. */
@@ -74,7 +105,8 @@ export function BookDetailsSheet({ fingerprint }: { fingerprint: string }) {
   const facts: [string, string][] = [
     [
       'Format',
-      book.elsewhere
+      // Another device doesn't always say how large its file is.
+      entry.size === 0
         ? entry.format.toUpperCase()
         : `${entry.format.toUpperCase()} · ${formatFileSize(entry.size)}`,
     ],
@@ -136,10 +168,7 @@ export function BookDetailsSheet({ fingerprint }: { fingerprint: string }) {
 
       {book.elsewhere ? (
         <div className={styles.actions}>
-          <p className={styles.elsewhere}>
-            On {formatList(book.elsewhere)}. Put the book’s file in this device’s books folder to
-            read it here.
-          </p>
+          <GetBook book={book} devices={book.elsewhere} />
           {book.highlights.length > 0 && (
             <Button
               size="small"

@@ -85,8 +85,8 @@ export function SyncSection() {
         <>
           <p className={styles.hint}>
             Keep your place, highlights, notes and reading time the same on all your devices,
-            through a folder in your kDrive. Only reading data is sent: your books stay where they
-            are.
+            through a folder in your kDrive. Your books stay where they are: one is only sent when
+            you ask for it on another of your devices.
           </p>
           <div className={styles.row}>
             <Button

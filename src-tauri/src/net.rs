@@ -1,6 +1,6 @@
 //! The requests Readlet makes to the internet: finding book details and free books
-//! (docs/ONLINE.md), and syncing reading data with kDrive once the reader has connected it
-//! (`sync`). They go through Rust rather than the webview, so the webview's CSP stays closed to
+//! (docs/ONLINE.md), and syncing reading data (and the books the reader asks for) with kDrive once
+//! the reader has connected it (`sync`). They go through Rust rather than the webview, so the webview's CSP stays closed to
 //! the network, and only to the hosts in `allowed_host`: redirects are followed by hand, so every
 //! hop is checked.
 
@@ -110,11 +110,25 @@ fn get(url: &str) -> Result<Response<Body>> {
     Err(Error::Network("Too many redirects".into()))
 }
 
+/// How long moving a whole file may take: a large book on a slow connection.
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
 #[derive(Clone, Copy)]
 pub enum Method {
     Get,
+    /// A `Get` for a whole file, which may take a while.
+    Download,
     Post,
     Delete,
+}
+
+/// What a request sends.
+#[derive(Clone, Copy)]
+pub enum Content<'a> {
+    Json(&'a [u8]),
+    Bytes(&'a [u8]),
+    /// Streamed from the disk, so a large book is never in memory whole.
+    File(&'a Path),
 }
 
 /// An API's answer, whatever its status.
@@ -155,12 +169,12 @@ impl Answer {
 
 /// Calls an API that takes a bearer `token`, returning its answer whatever the status. The token
 /// goes to `KDRIVE_API_HOST` only: a redirect to another host (a download's storage server) is
-/// followed without it. `body` is the bytes to send and their content type.
+/// followed without it.
 pub fn call_api(
     method: Method,
     url: &str,
     token: &str,
-    body: Option<(&[u8], &str)>,
+    body: Option<Content<'_>>,
 ) -> Result<Answer> {
     let mut url = url.to_owned();
     let bearer = format!("Bearer {token}");
@@ -169,16 +183,29 @@ pub fn call_api(
         let auth = (host == KDRIVE_API_HOST).then_some(bearer.as_str());
         let sent = match method {
             Method::Get => with_auth(API_AGENT.get(&url), auth).call(),
+            Method::Download => with_auth(API_AGENT.get(&url), auth)
+                .config()
+                .timeout_global(Some(TRANSFER_TIMEOUT))
+                .build()
+                .call(),
             Method::Delete => with_auth(API_AGENT.delete(&url), auth).call(),
             Method::Post => {
-                let (bytes, kind) = body.unwrap_or((&[], "application/octet-stream"));
-                with_auth(API_AGENT.post(&url), auth)
-                    .header("Content-Type", kind)
-                    .send(bytes)
+                let request =
+                    |kind| with_auth(API_AGENT.post(&url), auth).header("Content-Type", kind);
+                match body.unwrap_or(Content::Bytes(&[])) {
+                    Content::Json(bytes) => request("application/json").send(bytes),
+                    Content::Bytes(bytes) => request("application/octet-stream").send(bytes),
+                    // Its size goes in Content-Length: kDrive doesn't take chunked encoding.
+                    Content::File(path) => request("application/octet-stream")
+                        .config()
+                        .timeout_global(Some(TRANSFER_TIMEOUT))
+                        .build()
+                        .send(File::open(path)?),
+                }
             }
         };
         let response = sent.map_err(|e| failed(&host, e))?;
-        if response.status().is_redirection() && matches!(method, Method::Get) {
+        if response.status().is_redirection() && matches!(method, Method::Get | Method::Download) {
             url = redirect_target(&response, &host)?;
             continue;
         }

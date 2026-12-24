@@ -36,6 +36,14 @@ pub struct BookCard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<i64>,
     pub added_at: i64,
+    /// The file's size. Its being here also says that the device can send the book when it's
+    /// asked for (`sync::parcels`): versions that can't don't write it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub size: u64,
+}
+
+fn is_zero(size: &u64) -> bool {
+    *size == 0
 }
 
 /// A device's `catalog.json`. Read back with `T = Value`, so one card a newer Readlet wrote
@@ -90,6 +98,7 @@ fn card_of(entry: &BookEntry, cover: Option<i64>) -> BookCard {
         palette: entry.palette.clone(),
         cover,
         added_at: entry.added_at,
+        size: entry.size,
     }
 }
 
@@ -104,6 +113,7 @@ fn former_cards(
     for (fp, card) in &previous.books {
         let card = BookCard {
             cover: None,
+            size: 0,
             ..card.clone()
         };
         if let Ok(card) = serde_json::to_value(card) {
@@ -210,9 +220,12 @@ pub fn elsewhere(
                 // Several devices have it: any one's card will do, but one with a cover is nicer.
                 Some(book) => {
                     book.devices.push(device.name.clone());
+                    // It can be had if any of them can send it.
+                    let size = book.entry.size.max(card.size);
                     if book.entry.cover_version.is_none() && card.cover.is_some() {
                         book.entry = entry_of(&fp, card);
                     }
+                    book.entry.size = size;
                 }
                 None => {
                     let book = ElsewhereBook {
@@ -240,7 +253,7 @@ fn entry_of(fingerprint: &str, card: BookCard) -> BookEntry {
         fingerprint: fingerprint.to_owned(),
         path: String::new(),
         format: card.format,
-        size: 0,
+        size: card.size,
         drm: false,
         added_at: card.added_at,
         modified_at: card.added_at,
@@ -276,6 +289,7 @@ mod tests {
                 palette: None,
                 cover: None,
                 added_at: 1,
+                size: 700,
             },
         )
     }
@@ -320,6 +334,7 @@ mod tests {
         );
         assert_eq!(books[0].entry.metadata.description, None);
         assert_eq!(books[0].devices, ["Pixel 8"]);
+        assert_eq!(books[0].entry.size, 700);
         assert!(books[0].entry.path.is_empty());
     }
 
@@ -387,5 +402,6 @@ mod tests {
         let books = elsewhere(&laptop, &HashSet::new(), &HashMap::new());
         assert_eq!(books.len(), 1);
         assert_eq!(books[0].entry.fingerprint, DUNE);
+        assert_eq!(books[0].entry.size, 0, "a version that can't send books");
     }
 }

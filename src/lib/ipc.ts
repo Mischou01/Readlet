@@ -21,6 +21,7 @@ import type {
   Shelf,
   StoreChanges,
   SyncStatus,
+  WantedBook,
   YearlyGoal,
 } from './types'
 import type { WidgetSnapshot } from '../state/widgets'
@@ -65,6 +66,12 @@ export const api = {
   /** Books that were in a device's folder and have reading data, by what they were called. */
   listFormerBooks: () => invoke<BookEntry[]>('list_former_books'),
   listElsewhereBooks: () => invoke<ElsewhereBook[]>('list_elsewhere_books'),
+  /** The books this device asked the others for. */
+  listWantedBooks: () => invoke<WantedBook[]>('list_wanted_books'),
+  getBookFromDevice: (fingerprint: string) =>
+    invoke<WantedBook[]>('get_book_from_device', { fingerprint }),
+  stopGettingBook: (fingerprint: string) =>
+    invoke<WantedBook[]>('stop_getting_book', { fingerprint }),
   booksNeedingMetadata: () => invoke<string[]>('books_needing_metadata'),
   /** Updates what this device's books look like on the others. */
   shareBooks: () => invoke<void>('share_books'),
@@ -206,6 +213,11 @@ export const events = {
     listen<StoreChanges>('store:changed', (e) => handler(e.payload)),
   onSyncStatus: (handler: (status: SyncStatus) => void): Promise<UnlistenFn> =>
     listen<SyncStatus>('sync:status', (e) => handler(e.payload)),
+  onWanted: (handler: (books: WantedBook[]) => void): Promise<UnlistenFn> =>
+    listen<WantedBook[]>('sync:wanted', (e) => handler(e.payload)),
+  /** Readlet gave up fetching or sending a book; the payload says so to the reader. */
+  onBookFailed: (handler: (message: string) => void): Promise<UnlistenFn> =>
+    listen<string>('sync:book-failed', (e) => handler(e.payload)),
   onTts: (handler: (event: TtsEvent) => void): Promise<UnlistenFn> =>
     listen<TtsEvent>('tts:event', (e) => handler(e.payload)),
   onTtsRemote: (handler: (action: RemoteAction) => void): Promise<UnlistenFn> =>
