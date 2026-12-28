@@ -393,6 +393,7 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D37 | The Auto reading theme follows the app's Appearance setting rather than the system directly, and is the default. A theme already saved on a device stays | Tester feedback, 2026-12-28 |
 | D38 | A day needs 15 minutes of reading to count toward the streak, so opening a book for a moment doesn't. One minute still makes it a reading day in the calendar and averages. Streaks are worked out from the sessions, so this applies to earlier days too | User, 2026-12-28 |
 | D39 | Sentence marks sent to Speech Dispatcher each get an `<s/>` before them: espeak-ng 1.51 drops a mark that follows a full stop and a space, which left the highlight behind | 2026-12-28 |
+| D40 | Picking a theme while reading also sets the app's Appearance: light for Paper and Sepia, dark for Dusk and Night, and back to the system's for Auto, which would otherwise stay on the last one. Changing Appearance in Settings leaves the reading theme alone | User, 2026-12-28 |
 
 ## 10. Open questions
 

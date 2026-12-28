@@ -3,7 +3,7 @@
 
 import type { Palette } from '../lib/types'
 import type { ColorScheme } from '../theme/aura'
-import type { ReadingThemeId } from '../state/preferences'
+import type { Appearance, ReadingThemeId } from '../state/preferences'
 
 export type ConcreteTheme = Exclude<ReadingThemeId, 'system'>
 
@@ -112,6 +112,12 @@ export const READING_THEMES: Record<ConcreteTheme, ReadingTheme> = {
 export function resolveReadingTheme(id: ReadingThemeId, app: ColorScheme): ReadingTheme {
   if (id === 'system') return READING_THEMES[app === 'dark' ? 'dusk' : 'paper']
   return READING_THEMES[id]
+}
+
+/** The app's appearance to go with a theme picked while reading; "Auto" hands both to the system. */
+export function appearanceFor(id: ReadingThemeId): Appearance {
+  if (id === 'system') return 'system'
+  return READING_THEMES[id].dark ? 'dark' : 'light'
 }
 
 function hexToRgb(hex: string): [number, number, number] {

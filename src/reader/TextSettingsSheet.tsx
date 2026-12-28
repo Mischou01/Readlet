@@ -13,7 +13,7 @@ import {
 } from '../state/preferences'
 import { FONT_STACKS } from './readingStyles'
 import styles from './reader.module.css'
-import { READING_THEMES } from './themes'
+import { appearanceFor, READING_THEMES } from './themes'
 
 const THEME_OPTIONS: { id: ReadingThemeId; name: string; swatch: string; ink: string }[] = [
   ...Object.values(READING_THEMES).map((t) => ({
@@ -81,7 +81,7 @@ export function TextSettingsSheet({
               role="radio"
               aria-checked={reader.theme === t.id}
               className={styles.themeButton}
-              onClick={() => update({ reader: { theme: t.id } })}
+              onClick={() => update({ appearance: appearanceFor(t.id), reader: { theme: t.id } })}
             >
               <span
                 className={styles.themeSwatch}
