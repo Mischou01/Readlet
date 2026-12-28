@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect } from 'react'
 import { useApp, type OpeningCover as Opening } from '../state/app'
 import { usePreferences } from '../state/preferences'
-import { useSystemColorScheme } from '../theme/aura'
+import { useColorScheme } from '../theme/aura'
 import styles from './opening.module.css'
 import { resolveReadingTheme } from './themes'
 
@@ -27,7 +27,7 @@ export function OpeningCoverLayer() {
 function OpeningCover({ opening }: { opening: Opening }) {
   const reduceMotion = useReducedMotion()
   const themeId = usePreferences((s) => s.prefs.reader.theme)
-  const page = resolveReadingTheme(themeId, useSystemColorScheme()).bg
+  const page = resolveReadingTheme(themeId, useColorScheme()).bg
 
   useEffect(() => {
     const timer = setTimeout(() => {

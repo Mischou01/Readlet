@@ -43,7 +43,10 @@ vi.mock('../lib/ipc', async (importOriginal) => {
 
 const { api } = await import('../lib/ipc')
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 beforeEach(() => {
   tts.spoken = []
   tts.next = 1
@@ -79,7 +82,7 @@ function setUp() {
 /** Lets pending promises (the mocked IPC calls) settle. */
 const settle = () => act(async () => {})
 
-const send = (event: TtsEvent) => act(() => tts.emit?.(event))
+const send = (event: TtsEvent) => act(async () => tts.emit?.(event))
 const press = (action: RemoteAction) => act(() => tts.remote?.(action))
 
 describe('reading a selected passage aloud', () => {
@@ -93,10 +96,10 @@ describe('reading a selected passage aloud', () => {
     expect(tts.spoken[0]).not.toContain('Not this')
     expect(hook.result.current.status).toBe('playing')
 
-    send({ kind: 'mark', message: 1, mark: '1' })
+    await send({ kind: 'mark', message: 1, mark: '1' })
     expect(String(markSpeaking.mock.lastCall?.[0])).toBe('Two fish.')
 
-    send({ kind: 'end', message: 1 })
+    await send({ kind: 'end', message: 1 })
     expect(onEnded).toHaveBeenCalledTimes(1)
     expect(hook.result.current.status).toBe('idle')
     expect(tts.spoken).toHaveLength(1)
@@ -107,14 +110,14 @@ describe('reading a selected passage aloud', () => {
     await settle()
     act(() => hook.result.current.readPassage(range))
     await settle()
-    send({ kind: 'mark', message: 1, mark: '0' })
+    await send({ kind: 'mark', message: 1, mark: '0' })
     act(() => hook.result.current.next())
     await settle()
     expect(tts.spoken[1]).toMatch(/^<speak[^>]*><mark name="1"\/>Two fish\./)
     act(() => hook.result.current.previous())
     await settle()
     expect(tts.spoken[2]).toContain('One fish.')
-    send({ kind: 'mark', message: 3, mark: '2' })
+    await send({ kind: 'mark', message: 3, mark: '2' })
     act(() => hook.result.current.next())
     await settle()
     expect(onEnded).toHaveBeenCalledTimes(1)
@@ -161,7 +164,7 @@ describe('reading a book of pages aloud', () => {
     await settle()
     for (const message of [1, 2, 3]) {
       expect(tts.spoken).toEqual(pages.slice(0, message))
-      send({ kind: 'end', message })
+      await send({ kind: 'end', message })
       await settle()
     }
     expect(onEnded).toHaveBeenCalledTimes(1)
@@ -170,13 +173,13 @@ describe('reading a book of pages aloud', () => {
   it('stops at the end of the chapter rather than of the page', async () => {
     const { hook, onEnded } = setUpPages(pages)
     await settle()
-    while (hook.result.current.sleep !== 'chapter') act(() => hook.result.current.cycleSleep())
+    act(() => hook.result.current.setSleep('chapter'))
     act(() => hook.result.current.toggle())
     await settle()
-    send({ kind: 'end', message: 1 })
+    await send({ kind: 'end', message: 1 })
     await settle()
     expect(onEnded).not.toHaveBeenCalled()
-    send({ kind: 'end', message: 2 })
+    await send({ kind: 'end', message: 2 })
     await settle()
     expect(tts.spoken).toEqual(pages.slice(0, 2))
     expect(onEnded).toHaveBeenCalledTimes(1)
@@ -189,14 +192,14 @@ describe('pausing', () => {
     await settle()
     act(() => hook.result.current.readPassage(range))
     await settle()
-    send({ kind: 'mark', message: 1, mark: '1' })
+    await send({ kind: 'mark', message: 1, mark: '1' })
 
     act(() => hook.result.current.toggle())
     await settle()
     expect(hook.result.current.status).toBe('paused')
     expect(api.ttsStop).toHaveBeenCalledTimes(1)
     // What Speech Dispatcher reports about the cancelled message changes nothing.
-    send({ kind: 'end', message: 1 })
+    await send({ kind: 'end', message: 1 })
     expect(onEnded).not.toHaveBeenCalled()
     expect(hook.result.current.status).toBe('paused')
 
@@ -219,8 +222,63 @@ describe('pausing', () => {
     expect(hook.result.current.status).toBe('paused')
     // Once for the pause, once more for the message that arrived after it.
     expect(api.ttsStop).toHaveBeenCalledTimes(2)
-    send({ kind: 'end', message: 1 })
+    await send({ kind: 'end', message: 1 })
     expect(onEnded).not.toHaveBeenCalled()
+  })
+})
+
+describe('following along', () => {
+  it('marks the first sentence even when it starts before the message id is known', async () => {
+    const { hook, range, markSpeaking } = setUp()
+    await settle()
+    let taken: (id: number) => void = () => {}
+    vi.mocked(api.ttsSpeak).mockImplementationOnce(() => new Promise((r) => (taken = r)))
+    act(() => hook.result.current.readPassage(range))
+    await send({ kind: 'mark', message: 7, mark: '0' })
+    expect(markSpeaking).not.toHaveBeenCalled()
+    await act(async () => taken(7))
+    expect(String(markSpeaking.mock.lastCall?.[0])).toBe('One fish.')
+  })
+
+  it('starts the sentence again at a new speed, once the speed holds still', async () => {
+    vi.useFakeTimers()
+    const { hook, range, markSpeaking } = setUp()
+    await settle()
+    act(() => hook.result.current.readPassage(range))
+    await send({ kind: 'mark', message: 1, mark: '1' })
+    act(() => hook.result.current.setSpeed(1.25))
+    act(() => hook.result.current.setSpeed(1.5))
+    await act(() => vi.advanceTimersByTimeAsync(300))
+    expect(tts.spoken).toHaveLength(2)
+    expect(tts.spoken[1]).toMatch(/^<speak[^>]*><mark name="1"\/>Two fish\./)
+    expect(vi.mocked(api.ttsSpeak).mock.lastCall?.[1]).toBe(1.5)
+
+    // Again before the sentence is reported: still from the same one.
+    act(() => hook.result.current.setSpeed(2))
+    await act(() => vi.advanceTimersByTimeAsync(300))
+    expect(tts.spoken[2]).toBe(tts.spoken[1])
+    // What's left of the message that was replaced changes nothing.
+    markSpeaking.mockClear()
+    await send({ kind: 'mark', message: 2, mark: '2' })
+    expect(markSpeaking).not.toHaveBeenCalled()
+    await send({ kind: 'mark', message: 3, mark: '2' })
+    expect(String(markSpeaking.mock.lastCall?.[0])).toBe('Red fish.')
+  })
+})
+
+describe('the sleep timer', () => {
+  it('stops at its time, and is off the next time', async () => {
+    vi.useFakeTimers()
+    const { hook, range, onEnded } = setUp()
+    await settle()
+    act(() => hook.result.current.readPassage(range))
+    await settle()
+    act(() => hook.result.current.setSleep(25))
+    await act(() => vi.advanceTimersByTimeAsync(24 * 60_000))
+    expect(onEnded).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(onEnded).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.sleep).toBe('off')
   })
 })
 
@@ -236,7 +294,7 @@ describe('media controls outside the app', () => {
       fingerprint: 'f'.repeat(32),
       playing: true,
     })
-    send({ kind: 'mark', message: 1, mark: '1' })
+    await send({ kind: 'mark', message: 1, mark: '1' })
 
     press('pause')
     await settle()
@@ -261,7 +319,7 @@ describe('engine errors', () => {
     await settle()
     act(() => hook.result.current.readPassage(range))
     await settle()
-    send({ kind: 'error', message: 1, error: 'This voice needs an internet connection.' })
+    await send({ kind: 'error', message: 1, error: 'This voice needs an internet connection.' })
     await settle()
     expect(hook.result.current.status).toBe('error')
     expect(hook.result.current.error).toBe('This voice needs an internet connection.')

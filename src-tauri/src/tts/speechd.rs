@@ -163,7 +163,7 @@ impl Speaker {
             if let Some(voice) = voice.and_then(safe_argument) {
                 let _ = c.command(&format!("SET self SYNTHESIS_VOICE {voice}"));
             }
-            Ok(c.speak(ssml)?)
+            Ok(c.speak(&separate_marks(ssml))?)
         })
     }
 
@@ -194,6 +194,12 @@ fn whoami() -> String {
         .ok()
         .filter(|u| safe_argument(u).is_some() && !u.contains(':') && !u.contains(' '))
         .unwrap_or_else(|| "user".into())
+}
+
+/// espeak-ng drops a mark that follows a full stop and a space, so only the first sentence of a
+/// paragraph would be reported. An empty sentence in between keeps them all.
+fn separate_marks(ssml: &str) -> String {
+    ssml.replace("<mark", "<s/><mark")
 }
 
 /// Maps a playback speed (0.5–2×) onto SSIP's rate scale (-100–100, 0 = the voice's default).
@@ -230,6 +236,14 @@ mod tests {
         assert_eq!(ssip_rate(0.5), -100);
         assert_eq!(ssip_rate(9.0), 100);
         assert_eq!(ssip_rate(f64::NAN), 0);
+    }
+
+    #[test]
+    fn separates_marks_from_the_sentence_before() {
+        assert_eq!(
+            separate_marks(r#"One. <mark name="1"/>Two."#),
+            r#"One. <s/><mark name="1"/>Two."#
+        );
     }
 
     #[test]

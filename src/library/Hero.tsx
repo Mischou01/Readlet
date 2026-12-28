@@ -56,7 +56,10 @@ export function Hero({ pick, others }: { pick: Suggestion; others: Suggestion[] 
       <div className={styles.heroText}>
         <div className={styles.heroHeading}>
           <p className={styles.eyebrow}>{pick.heading}</p>
-          <h1 className={styles.heroTitle}>{book.title}</h1>
+          {/* The cover's button does the same for the keyboard and screen readers. */}
+          <h1 className={styles.heroTitle} onClick={open}>
+            {book.title}
+          </h1>
           {authors && <p className={styles.heroAuthor}>{authors}</p>}
         </div>
         {((started && (chapter || minutesLeft != null)) || pick.why) && (

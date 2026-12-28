@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
-import { passageFromRange } from './passage'
+import { describe, expect, it, vi } from 'vitest'
+import { joinLines, passageFromRange, textRects } from './passage'
 import { markNames, ssmlFromMark } from './ssml'
 
 function page(html: string): Document {
@@ -25,7 +25,38 @@ function select(doc: Document, from: string, to: string): Range {
   return range
 }
 
+describe('textRects', () => {
+  it('asks for the boxes of the text, not of the paragraphs around it', () => {
+    // jsdom has no layout: each range's text stands in for its boxes.
+    const boxes = vi.fn(function (this: Range) {
+      return [this.toString()]
+    })
+    Object.assign(Range.prototype, { getClientRects: boxes })
+    const doc = page('<p>One fish.</p><p>Two <em>fish</em>.</p><p>Red fish.</p>')
+    expect(textRects(select(doc, 'fish.', 'Red'))).toEqual(['fish.', 'Two ', 'fish', '.', 'Red'])
+  })
+})
+
+describe('joinLines', () => {
+  it('turns source line breaks into spaces, leaving ranges and preformatted text alone', () => {
+    const doc = page('<p>He gave some\nback-talk\nto <em>two\nducks</em>.</p><pre>a\nb</pre>')
+    const marked = select(doc, 'back-talk', 'two')
+    joinLines(doc.body)
+    expect(doc.body.textContent).toBe('He gave some back-talk to two ducks.a\nb')
+    expect(marked.toString()).toBe('back-talk to two')
+  })
+})
+
 describe('passageFromRange', () => {
+  it('keeps a sentence whole where the book’s source breaks the line', () => {
+    const doc = page('<p>He gave some\nback-talk to two\nducks. Then home.</p>')
+    const passage = passageFromRange(select(doc, 'He', 'home.'), 'en')
+    expect([...(passage?.sentences.values() ?? [])].map((r) => r.toString())).toEqual([
+      'He gave some\nback-talk to two\nducks.',
+      'Then home.',
+    ])
+  })
+
   it('says exactly the selection, from mid-sentence, with a mark before each sentence', () => {
     const doc = page('<p>It was dark. The <em>storm</em> came in fast. Nobody slept.</p>')
     const passage = passageFromRange(select(doc, 'storm', 'fast.'), 'en')

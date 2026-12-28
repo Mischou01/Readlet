@@ -1,67 +1,154 @@
-# Readlet
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.webp">
+  <img src="docs/screenshots/hero-light.webp" alt="Readlet: a calm place to read the books you already have, for Linux and Android. The same library, open at The Wind in the Willows, on a computer and on a phone.">
+</picture>
 
-E-reader for Linux and Android. Built with Tauri 2, React and
-[foliate-js](https://github.com/johnfactotum/foliate-js).
+<p align="center">
+  <a href="https://github.com/Mischou01/Readlet/releases/latest"><b>Download for Linux or Android</b></a>
+  &nbsp;·&nbsp; <a href="#install">Install</a>
+  &nbsp;·&nbsp; <a href="#your-books-stay-yours">Your data</a>
+  &nbsp;·&nbsp; <a href="#build-it-yourself">Build it</a>
+</p>
 
-![Library](docs/screenshots/library.webp)
+Point Readlet at a folder of e-books and start reading. There's no account and no shop, and nothing
+to import. The phone app isn't a companion to the desktop one: it's the same Readlet, laid out for
+your thumb.
 
-## Features
+## One day, one book
 
-- Library with search, sorting, series, shelves, reading status and book details
+<img align="right" width="28%" src="docs/screenshots/tram.webp" alt="Readlet on a phone: the word “sculls” is selected in the text, with its definitions on a card below.">
+
+### 8:10, on the tram
+
+No signal, and the Water Rat has just taken to the _sculls_. Hold the word and there it is: an
+English dictionary comes with the app, and a fuller one can be downloaded, as can a German one.
+
+- Turn pages with a tap or a swipe, or the **volume keys** if you switch that on
+- The screen stays on while you read
+- **Home-screen widgets** for your book, today's goal and everything you're in the middle of
+
+<br clear="all">
+
+### 12:30, at your desk
+
+The laptop opens the book where the phone left it, once [sync](#your-books-stay-yours) is set up.
+Highlight the good bits in five colours, add a note, and find them all again on the Highlights page,
+or export them as Markdown.
+
+<img src="docs/screenshots/desk.webp" alt="Readlet on Linux: a passage highlighted in yellow, with the note “Favourite line so far”.">
+
+<img align="left" width="28%" src="docs/screenshots/kitchen.webp" alt="Read-aloud on a phone: the sentence being spoken is marked in the text, above the playback controls.">
+
+### 19:00, doing the dishes
+
+Your hands are wet, so Readlet reads to you. It marks each sentence as it goes and turns the pages.
+
+Pick any speed from 0.5× to 2×, pause from the **lock screen** or your headphones, and choose among
+the voices your system already has.
+
+<br clear="all">
+
+<img align="right" width="28%" src="docs/screenshots/night.webp" alt="The Night theme on a phone, with the sleep timer set to 30 minutes.">
+
+### 23:10, lights out
+
+Switch to Night, a nearly black page, and let it read you to sleep. The timer runs from 5 minutes
+to 2 hours, or to the end of the chapter.
+
+- Four themes: Paper, Sepia, Dusk and Night, or Auto for light and dark
+- Literata, Newsreader, Atkinson Hyperlegible Next or the book's own font
+
+<br clear="all">
+
+### And at the end of the year
+
+Every day is a pebble, bigger the longer you read. Pick a book to light up the days you spent
+with it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/year-dark.webp">
+  <img src="docs/screenshots/year-light.webp" alt="The Stats page: hours read, books finished against the year's goal, a 23-day streak, and a calendar with a pebble for each day.">
+</picture>
+
+## Every book has its own light
+
+Readlet has no accent colour. It takes one from the cover of the book you're reading, softens it,
+and lets it colour everything else.
+
+<img src="docs/screenshots/auras.webp" alt="Four libraries side by side: blue with Sherlock Holmes, red with Jane Eyre, green with The Secret Garden and gold with The Three Musketeers.">
+
+<details>
+<summary><b>Everything else it does</b></summary>
+
+<br>
+
+**Formats:** EPUB, MOBI, AZW3, FB2, CBZ and PDF (experimental). Books with DRM can't be opened.
+
+**Library**
+
+- Search, sorting, series, shelves and reading status
+- Free books from Project Gutenberg, added straight to your folder
+- Book details and covers you can edit, with lookup on Open Library
 - Reading history, rereads included, and suggestions of what to read next
-- Refresh by pulling down on a phone, or with R or Ctrl+R
-- Editable book details and covers, with lookup on Open Library
-- Formats: EPUB, MOBI, AZW3, FB2, CBZ and PDF (experimental); no DRM support
-- Paginated or scrolled reader, two-page spreads, table of contents, in-book search, four themes,
-  adjustable fonts and spacing
-- Highlights in five colours, notes, bookmarks, Markdown export
-- Definitions without the internet: English comes with the app, fuller English and German
-  dictionaries can be downloaded; with links to Wiktionary and Wikipedia
-- Reading stats: time, streaks, speed and goals
-- Sync of reading data through kDrive: your place, highlights, notes and stats on every device,
-  and the books you read elsewhere shown even where their file isn't, with a button to get them
-- Read-aloud via Speech Dispatcher (Linux) or the system TTS engine (Android), with a sleep timer
-- PDF and comic zoom with a view lock, and dark PDF pages in the dark themes
-- Highlights and notes carry over to a new edition of a book
-- Android: keep-awake while reading, volume keys for page turns, lock-screen playback controls,
-  home-screen widgets (continue reading, the reading goal and streak, the books being read)
 
-|                                                 |                                                 |
-| ----------------------------------------------- | ----------------------------------------------- |
-| ![Reader](docs/screenshots/reader.webp)         | ![Read-aloud](docs/screenshots/read-aloud.webp) |
-| ![Highlights](docs/screenshots/highlights.webp) | ![Stats](docs/screenshots/stats.webp)           |
+**Reading**
 
-## Data
+- Pages or scrolling, and two pages side by side on a wide screen
+- Contents, search, bookmarks, footnotes in place, and the time left in the chapter
+- A preview of the text as you drag through the book
+- Zoom with a view lock for PDFs and comics, and dark PDF pages in the dark themes
+- Highlights and notes that carry over to a new edition of a book
 
-Readlet reads books from a folder and stores progress, highlights and stats in `.readlet/` inside
-it. Each device writes only to its own subdirectory and all of them are merged on read, so the
-folder can be synced with Syncthing, Nextcloud or similar without conflicts. Alternatively,
-Readlet syncs `.readlet/` itself through a folder in kDrive (Settings › Sync), with a personal API
-token kept in the system keyring (the Android keystore on a phone). Book files are only sent when
-you press “Get this book” on another device: the file goes through your kDrive and is moved to its
-trash once it has arrived. Book files are never modified: edited details and chosen covers are
-stored in `.readlet/` too. Books are identified by a content fingerprint, so renaming or moving a
-file keeps its data. The SQLite index in the app data directory is a cache and can be rebuilt from the folder.
+**Stats:** time, pace, a daily and a yearly goal, and a streak that takes 15 minutes a day to keep.
 
-Readlet only goes online when asked: Wiktionary for words its own dictionaries don't have (once
-enabled in Settings), GitHub for downloading a dictionary, Open Library when you search for a book's
-details, and kDrive once you connect it for sync.
+</details>
+
+## Your books stay yours
+
+```text
+Books/
+├── The Wind in the Willows.epub      never modified
+├── Jane Eyre.epub
+└── .readlet/devices/
+    ├── laptop/                       written only by the laptop
+    └── phone/                        written only by the phone
+```
+
+Your place, highlights and stats live beside your books, in plain files. Each device writes only to
+its own folder and reads everyone's, so two devices never edit the same file. Rename or move a book
+and its data still finds it.
+
+**To sync,** share the folder with Syncthing, Nextcloud or similar. Or connect
+[kDrive](https://www.infomaniak.com/en/ksuite/kdrive) in Settings with an API token: that syncs your reading data, and
+sends a book only when you press “Get this book” on another device.
+
+**Readlet only goes online when you ask it to:** for a book from Project Gutenberg, a book's details
+from Open Library, a dictionary download from GitHub, words its dictionaries don't have from
+Wiktionary (off until you allow it), and kDrive once it's connected.
 
 ## Install
 
-Download the `.deb`, `.rpm`, AppImage or Android APK from the
-[latest release](https://github.com/Mischou01/Readlet/releases/latest). The `main-build`
-pre-release has the newest build from `main`; it's signed with the same key, so either APK
-installs over the other.
+Everything is on the [releases page](https://github.com/Mischou01/Readlet/releases/latest).
 
-**Linux:** read-aloud needs Speech Dispatcher and a voice (`sudo dnf install speech-dispatcher
-espeak-ng` on Fedora). The AppImage does not install them.
+|             | Get                          | Good to know                                                                                                                                    |
+| ----------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Android** | `.apk`                       | Android 11 or newer, on a 64-bit ARM phone. It asks for _All files access_, to read your books folder                                           |
+| **Linux**   | `.rpm`, `.deb` or `AppImage` | Read-aloud needs Speech Dispatcher and a voice: `sudo dnf install speech-dispatcher espeak-ng` on Fedora. The AppImage doesn't bring them along |
 
-**Android:** requires Android 11 or newer. The app asks for _All files access_ to read the books
-folder. Read-aloud uses the text-to-speech engine set in the system settings. The library is
-rescanned when the app returns to the foreground.
+Want the newest changes? The
+[`main-build`](https://github.com/Mischou01/Readlet/releases/tag/main-build) pre-release follows
+`main`. Its APK installs over the regular one, and the other way round.
 
-## Development
+## Build it yourself
+
+Readlet is made with [Tauri 2](https://v2.tauri.app), Rust, React and
+[foliate-js](https://github.com/johnfactotum/foliate-js). The design and the reasons behind it are
+in [docs/PLAN.md](docs/PLAN.md).
+
+<details>
+<summary><b>Set up, run and test</b></summary>
+
+<br>
 
 Requires Rust 1.88+, [bun](https://bun.sh) and
 [Tauri's system libraries](https://v2.tauri.app/start/prerequisites/). On Fedora:
@@ -90,11 +177,14 @@ bun tauri android dev
 bun tauri android build --apk --target aarch64
 ```
 
-See [docs/PLAN.md](docs/PLAN.md) for the architecture and [docs/SIGNING.md](docs/SIGNING.md) for
-signing release APKs.
+See [docs/SIGNING.md](docs/SIGNING.md) for signing release APKs.
+
+</details>
 
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE). Third-party licenses: foliate-js (MIT), pdf.js
 (Apache-2.0), Figtree, Literata, Newsreader and Atkinson Hyperlegible Next (SIL OFL), Lucide
 (ISC).
+
+The books in the pictures come from [Project Gutenberg](https://www.gutenberg.org).

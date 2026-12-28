@@ -1,29 +1,22 @@
 import { ChevronDown, Moon, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
 import { Cover } from '../components/Cover'
+import { DialButton } from '../components/DialButton'
 import { MenuButton, type MenuEntry } from '../components/Menu'
-import { formatTimeLeft } from '../lib/format'
+import { formatMinutes, formatTime, formatTimeLeft } from '../lib/format'
 import { bookAuthors } from '../lib/text'
 import type { BookEntry } from '../lib/types'
 import styles from './readAloud.module.css'
 import type { ReadAloud, SleepTimer } from './useReadAloud'
 
-const SLEEP_LABELS: Record<string, string> = {
-  off: 'No sleep timer',
-  '15': '15 minutes',
-  '30': '30 minutes',
-  chapter: 'End of chapter',
-}
+/** 0.5× to 2× is what the speech engines take. */
+const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 2]
+const SLEEP_PRESETS = [10, 15, 30, 45, 60]
+/** Where the timer's slider starts from while there's no time set. */
+const DEFAULT_SLEEP_MINUTES = 30
 
 function sleepLabel(sleep: SleepTimer): string {
-  return SLEEP_LABELS[String(sleep)] ?? 'No sleep timer'
-}
-
-/** For the narrow bar on phones. */
-const SHORT_SLEEP_LABELS: Record<string, string> = {
-  off: 'Timer',
-  '15': '15 min',
-  '30': '30 min',
-  chapter: 'Chapter',
+  if (sleep === 'off') return 'Sleep timer'
+  return sleep === 'chapter' ? 'End of chapter' : `Until ${formatTime(sleep.at)}`
 }
 
 interface ReadAloudBarProps {
@@ -41,7 +34,8 @@ function formatSpeed(speed: number): string {
 
 /** The read-aloud controls (ReadAloud mockup): chapter, transport, speed, voice and sleep timer. */
 export function ReadAloudBar({ readAloud, entry, title, chapter, minutesLeft }: ReadAloudBarProps) {
-  const { status, speed, voice, voices } = readAloud
+  const { status, speed, voice, voices, sleep } = readAloud
+  const sleepMinutes = typeof sleep === 'object' ? sleep.minutes : null
   const lang = (entry.language ?? 'en').split('-')[0]?.toLowerCase() ?? 'en'
   const matching = voices.filter((v) => v.language.toLowerCase().startsWith(lang))
   const voiceItems: MenuEntry[] = [
@@ -118,14 +112,23 @@ export function ReadAloudBar({ readAloud, entry, title, chapter, minutesLeft }: 
       </div>
       <span className={styles.divider} aria-hidden="true" />
       <div className={styles.options}>
-        <button
-          type="button"
+        <DialButton
+          label="Speed"
+          display={formatSpeed(speed)}
+          value={speed}
+          min={0.5}
+          max={2}
+          step={0.05}
+          onChange={readAloud.setSpeed}
+          presets={SPEED_PRESETS.map((s) => ({
+            label: formatSpeed(s),
+            checked: s === speed,
+            onSelect: () => readAloud.setSpeed(s),
+          }))}
           className={styles.speed}
-          aria-label={`Speed ${formatSpeed(speed)}, change speed`}
-          onClick={readAloud.cycleSpeed}
         >
           {formatSpeed(speed)}
-        </button>
+        </DialButton>
         <MenuButton label="Voice" items={voiceItems} className={styles.text} align="end">
           <span className={styles.avatar} aria-hidden="true">
             {(voice ?? 'D').charAt(0).toUpperCase()}
@@ -133,18 +136,38 @@ export function ReadAloudBar({ readAloud, entry, title, chapter, minutesLeft }: 
           <span className={styles.voiceName}>{voice ?? 'Default voice'}</span>
           <ChevronDown size={15} strokeWidth={1.8} aria-hidden="true" />
         </MenuButton>
-        <button
-          type="button"
+        <DialButton
+          label="Sleep timer"
+          display={
+            sleepMinutes
+              ? `${formatMinutes(sleepMinutes)}, ${sleepLabel(sleep).toLowerCase()}`
+              : sleep === 'off'
+                ? 'Off'
+                : sleepLabel(sleep)
+          }
+          value={sleepMinutes ?? DEFAULT_SLEEP_MINUTES}
+          min={5}
+          max={120}
+          step={5}
+          onChange={readAloud.setSleep}
+          presets={[
+            { label: 'Off', checked: sleep === 'off', onSelect: () => readAloud.setSleep('off') },
+            ...SLEEP_PRESETS.map((minutes) => ({
+              label: formatMinutes(minutes),
+              checked: minutes === sleepMinutes,
+              onSelect: () => readAloud.setSleep(minutes),
+            })),
+            {
+              label: 'End of chapter',
+              checked: sleep === 'chapter',
+              onSelect: () => readAloud.setSleep('chapter'),
+            },
+          ]}
           className={styles.text}
-          aria-label={`Sleep timer: ${sleepLabel(readAloud.sleep)}`}
-          onClick={readAloud.cycleSleep}
         >
           <Moon size={17} strokeWidth={1.8} aria-hidden="true" />
-          <span className={styles.long}>{sleepLabel(readAloud.sleep)}</span>
-          <span className={styles.short} aria-hidden="true">
-            {SHORT_SLEEP_LABELS[String(readAloud.sleep)]}
-          </span>
-        </button>
+          {sleepLabel(sleep)}
+        </DialButton>
       </div>
       <button
         type="button"

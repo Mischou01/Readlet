@@ -8,7 +8,8 @@
 // of the paragraph.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { useLatest } from '../lib/hooks'
+import { formatMinutes } from '../lib/format'
+import { useDebouncedCallback, useLatest } from '../lib/hooks'
 import {
   api,
   events,
@@ -26,10 +27,11 @@ import { markNames, ssmlFromMark } from './ssml'
 import { withAlpha } from './themes'
 
 export type ReadAloudStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
-export type SleepTimer = 'off' | 15 | 30 | 'chapter'
+/** Stops at the end of the chapter, or at a time (`minutes` after it was set). */
+export type SleepTimer = 'off' | 'chapter' | { minutes: number; at: number }
 
-export const SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2] as const
-export const SLEEP_TIMERS: SleepTimer[] = ['off', 15, 30, 'chapter']
+/** How long the speed or voice must hold still before the sentence starts again with it. */
+const RESTART_MS = 250
 
 export interface ReadAloud {
   status: ReadAloudStatus
@@ -45,9 +47,10 @@ export interface ReadAloud {
   stop: () => void
   previous: () => void
   next: () => void
-  cycleSpeed: () => void
+  setSpeed: (speed: number) => void
   setVoice: (voice: string | null) => void
-  cycleSleep: () => void
+  /** `timer` is in minutes, unless it's a word. */
+  setSleep: (timer: 'off' | 'chapter' | number) => void
 }
 
 interface Options {
@@ -76,14 +79,16 @@ export function useReadAloud({
   const [voices, setVoices] = useState<Voice[]>([])
   const [sleep, setSleep] = useState<SleepTimer>('off')
 
-  const message = useRef<number | null>(null)
+  /**
+   * The message being spoken, as a promise of its id: its first events can arrive before the id
+   * does, and wait for it. A different promise here means it's been overtaken.
+   */
+  const message = useRef<Promise<number> | null>(null)
   /** The paragraph being spoken, as fetched from tts.js (it may start mid-paragraph). */
   const paragraph = useRef<string>('')
   const mark = useRef<string | null>(null)
   const stopped = useRef(true)
   const paused = useRef(false)
-  /** Counts speak requests, so one still waiting for its message id knows it's been overtaken. */
-  const turn = useRef(0)
   /** While reading a selected passage: its sentences by mark name (else tts.js has them). */
   const passage = useRef<Map<string, Range> | null>(null)
   const settings = useRef({ speed, voice, language, accent, sleep, onEnded })
@@ -95,7 +100,6 @@ export function useReadAloud({
 
   /** Forgets the message being spoken, so its remaining events are ignored. */
   const quiet = useCallback(() => {
-    turn.current += 1
     message.current = null
     paused.current = false
     passage.current = null
@@ -107,6 +111,7 @@ export function useReadAloud({
       quiet()
       handle.current?.markSpeaking(null, '')
       setStatus('idle')
+      setSleep('off')
       void api.ttsStop().catch(() => {})
       if (reason) useToasts.getState().show({ message: reason })
       settings.current.onEnded()
@@ -125,18 +130,19 @@ export function useReadAloud({
     [handle, quiet],
   )
 
-  /** Speaks `ssml`; `whole` if it's a new paragraph (or passage) rather than part of the current one. */
-  const speak = useCallback(async (ssml: string, whole: boolean) => {
+  /** Speaks a paragraph (or passage), from the sentence at the mark `from` if there's one. */
+  const speak = useCallback(async (ssml: string, from: string | null = null) => {
     if (stopped.current || paused.current) return
-    if (whole) paragraph.current = ssml
-    mark.current = null
+    paragraph.current = ssml
+    mark.current = from
     const { speed, voice, language } = settings.current
     setStatus('playing')
-    const mine = (turn.current += 1)
-    const id = await api.ttsSpeak(ssml, speed, voice, language)
-    if (mine === turn.current) message.current = id
+    const rest = from != null ? ssmlFromMark(ssml, from) : null
+    const speaking = api.ttsSpeak(rest ?? ssml, speed, voice, language)
+    message.current = speaking
+    await speaking
     // Paused or stopped while Speech Dispatcher was taking it: it mustn't play.
-    else if (stopped.current || paused.current) await api.ttsStop()
+    if (message.current !== speaking && (stopped.current || paused.current)) await api.ttsStop()
   }, [])
 
   const highlight = useCallback(
@@ -154,43 +160,45 @@ export function useReadAloud({
     for (;;) {
       const view = openBook()
       const ssml = (await view.spokenText(highlight)).next()
-      if (ssml) return speak(ssml, true)
+      if (ssml) return speak(ssml)
       if (settings.current.sleep === 'chapter' && view.endsChapter()) {
         return finish('Read-aloud stopped at the end of the chapter')
       }
       if (!(await view.nextSpokenSection(highlight))) return finish('That’s the end of the book')
       const first = (await view.spokenText(highlight)).start()
-      if (first) return speak(first, true)
+      if (first) return speak(first)
     }
   }, [openBook, highlight, speak, finish])
 
   // Events from Speech Dispatcher.
   useEffect(() => {
-    let unlisten: (() => void) | undefined
-    let disposed = false
-    void events
-      .onTts((event: TtsEvent) => {
-        if (stopped.current || event.message !== message.current) return
-        if (event.kind === 'mark' && event.mark != null) {
-          mark.current = event.mark
-          if (!passage.current) view()?.tts?.setMark(event.mark)
-          else {
-            const sentence = passage.current.get(event.mark)
-            if (sentence) highlight(sentence)
-          }
-        } else if (event.kind === 'end') {
-          if (passage.current) finish()
-          else advance().catch(fail)
-        } else if (event.kind === 'error') {
-          void api.ttsStop().catch(() => {})
-          fail(new Error(event.error ?? 'Read-aloud stopped'))
+    const onEvent = (event: TtsEvent) => {
+      if (event.kind === 'mark' && event.mark != null) {
+        mark.current = event.mark
+        if (!passage.current) view()?.tts?.setMark(event.mark)
+        else {
+          const sentence = passage.current.get(event.mark)
+          if (sentence) highlight(sentence)
         }
-      })
-      .then((fn) => (disposed ? fn() : (unlisten = fn)))
-    return () => {
-      disposed = true
-      unlisten?.()
+      } else if (event.kind === 'end') {
+        if (passage.current) finish()
+        else advance().catch(fail)
+      } else if (event.kind === 'error') {
+        void api.ttsStop().catch(() => {})
+        fail(new Error(event.error ?? 'Read-aloud stopped'))
+      }
     }
+    return subscribeAll([
+      events.onTts((event) => {
+        const speaking = message.current
+        speaking?.then(
+          (id) => {
+            if (message.current === speaking && event.message === id) onEvent(event)
+          },
+          () => {}, // `speak` reports it.
+        )
+      }),
+    ])
   }, [advance, fail, finish, highlight, view])
 
   // Stop speaking when read-aloud is turned off or the reader closes.
@@ -233,15 +241,14 @@ export function useReadAloud({
     api.ttsVoices().then(setVoices, () => {})
   }, [active, voices.length])
 
-  // Sleep timer in minutes.
   useEffect(() => {
-    if (typeof sleep !== 'number' || status !== 'playing') return
+    if (typeof sleep !== 'object') return
     const timer = setTimeout(
-      () => finish(`Sleep timer: stopped after ${sleep} minutes`),
-      sleep * 60_000,
+      () => finish(`Sleep timer: stopped after ${formatMinutes(sleep.minutes)}`),
+      sleep.at - Date.now(),
     )
     return () => clearTimeout(timer)
-  }, [sleep, status, finish])
+  }, [sleep, finish])
 
   const start = useCallback(
     (from?: Range) => {
@@ -253,7 +260,7 @@ export function useReadAloud({
       setStatus('loading')
       void (async () => {
         const ssml = await openBook().speakFrom(highlight, from)
-        if (ssml) await speak(ssml, true)
+        if (ssml) await speak(ssml)
         else await advance()
       })().catch(fail)
     },
@@ -270,7 +277,7 @@ export function useReadAloud({
       passage.current = selected.sentences
       setError(null)
       setStatus('loading')
-      speak(selected.ssml, true).catch(fail)
+      speak(selected.ssml).catch(fail)
     },
     [quiet, finish, speak, fail],
   )
@@ -288,8 +295,7 @@ export function useReadAloud({
   const resume = useCallback(() => {
     paused.current = false
     if (!paragraph.current) return start()
-    const from = mark.current != null ? ssmlFromMark(paragraph.current, mark.current) : null
-    speak(from ?? paragraph.current, false).catch(fail)
+    speak(paragraph.current, mark.current).catch(fail)
   }, [start, speak, fail])
 
   const toggle = useCallback(() => {
@@ -302,25 +308,28 @@ export function useReadAloud({
     (direction: 1 | -1) => {
       void (async () => {
         const names = markNames(paragraph.current)
-        const current = mark.current != null ? names.indexOf(mark.current) : -1
-        const target = names[current + direction]
-        const within =
-          target != null && current >= 0 ? ssmlFromMark(paragraph.current, target) : null
+        // Before its first mark is reported, it's at the start.
+        const target = names[Math.max(0, names.indexOf(mark.current ?? '')) + direction]
         stopped.current = false
         paused.current = false
-        if (within) return speak(within, false)
+        if (target != null) return speak(paragraph.current, target)
         if (passage.current) {
           // Past the end of a selected passage there's nothing more; before it, its start.
-          return direction > 0 ? finish() : speak(paragraph.current, false)
+          return direction > 0 ? finish() : speak(paragraph.current)
         }
         const tts = await openBook().spokenText(highlight)
         const ssml = direction > 0 ? tts.next() : tts.prev()
-        if (ssml) return speak(ssml, true)
+        if (ssml) return speak(ssml)
         if (direction > 0) return advance()
       })().catch(fail)
     },
     [openBook, highlight, speak, advance, finish, fail],
   )
+
+  /** A new speed or voice only applies to what's said next, so the sentence starts again. */
+  const restart = useDebouncedCallback(() => {
+    if (status === 'playing') speak(paragraph.current, mark.current).catch(fail)
+  }, RESTART_MS)
 
   // Media controls used outside the app: the lock screen, the notification, a headset button.
   const remote = useLatest((action: RemoteAction) => {
@@ -359,24 +368,20 @@ export function useReadAloud({
     start,
     readPassage,
     toggle,
-    stop: () => {
-      if (!stopped.current) finish()
-    },
+    stop: () => finish(),
     previous: () => jump(-1),
     next: () => jump(1),
-    cycleSpeed: () => {
-      const i = SPEEDS.findIndex((s) => s === speed)
-      const nextSpeed = SPEEDS[(i + 1) % SPEEDS.length] ?? 1
-      update({ readAloud: { rate: nextSpeed } })
-      // Speech Dispatcher applies a new rate to the next message: restart the current sentence.
-      if (status === 'playing' && mark.current != null) {
-        const ssml = ssmlFromMark(paragraph.current, mark.current)
-        settings.current.speed = nextSpeed
-        if (ssml) speak(ssml, false).catch(fail)
-      }
+    setSpeed: (rate) => {
+      update({ readAloud: { rate } })
+      restart()
     },
-    setVoice: (name) => update({ readAloud: { voice: name } }),
-    cycleSleep: () =>
-      setSleep((s) => SLEEP_TIMERS[(SLEEP_TIMERS.indexOf(s) + 1) % SLEEP_TIMERS.length] ?? 'off'),
+    setVoice: (voice) => {
+      update({ readAloud: { voice } })
+      restart()
+    },
+    setSleep: (timer) =>
+      setSleep(
+        typeof timer === 'number' ? { minutes: timer, at: Date.now() + timer * 60_000 } : timer,
+      ),
   }
 }

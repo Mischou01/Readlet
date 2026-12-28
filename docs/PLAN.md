@@ -38,9 +38,9 @@ Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 - Book security, with an adversarial EPUB: scripts, inline handlers, forms, frames and remote
   images are all blocked
 
-Automated: 156 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
+Automated: 158 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
 its merge rules, sync, `book://`, the SSIP client, the Android events, the aura, covers, settings
-and command validation) and 192 Vitest tests (library model and series, highlights and Markdown
+and command validation) and 200 Vitest tests (library model and series, highlights and Markdown
 export, stats, resurfacing, TOC labels, CSP, zoom, selections, jumps, widgets, formatting).
 CI runs both on every push.
 
@@ -177,7 +177,7 @@ element.
   - Sepia `#F1E7D6` / `#4A3B2A`
   - Dusk `#2A2735` / `#E3DDEA`
   - Night `#121016` / `#C9C3D1`
-  - Follow system
+  - Auto, the default: Paper or Dusk, whichever suits the app's appearance (D37)
 
 ### Type
 
@@ -295,6 +295,7 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 - Keyboard, mouse wheel and touchpad
 - Typography and themes
 - Time left in the chapter and the book, based on your measured reading speed
+- A seek bar that previews the chapter and the text at a place before going there
 - Page-based books (PDF, CBZ, fixed-layout EPUB) zoom: fit page, fit width, or 125–400% of the
   fit-page size, by buttons, Ctrl+wheel, Ctrl +/−/0 or a pinch. Zoomed in, "next" scrolls a
   screen before it turns the page, and a page turned to keeps the horizontal position. A view
@@ -303,7 +304,7 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 
 **Stats and goals (extra):**
 - Active-time sessions: a session pauses after 2 minutes idle or when the window loses focus
-- Daily minutes, streak, words per minute and time per book
+- Daily minutes, streak (15 minutes keep it, D38), words per minute and time per book
 - A yearly goal, in books or minutes
 - The pebble calendar: pointing at a day names it; picking one (tap, click or arrow keys) lists the
   books read, when, and how far
@@ -318,7 +319,7 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 
 **Read-aloud (extra):**
 - Synthesis goes sentence by sentence; the current sentence is highlighted and pages turn automatically
-- Speed, voice and a sleep timer
+- Speed (0.5× to 2×), voice and a sleep timer (5 minutes to 2 hours, or the end of the chapter)
 - foliate-js `tts.js` provides SSML with sentence marks. Rust synthesises one sentence ahead to
   avoid gaps and emits "now speaking k".
 
@@ -389,6 +390,9 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D34 | A book keeps a list of readings, so a reread leaves earlier dates alone and counts toward the goal of its own year. The status still says where the book is now; readings are kept in step with it in `store/readings.rs`, which also works them out for files from before 0.1.3. Progress from before a reread began is ignored rather than erased | User, 2026-12-28 |
 | D35 | A book that's set aside keeps its place, and reading on takes it up again. Setting a reread aside puts the book back under Finished. Opening a finished book changes nothing; after five page turns near its beginning, Readlet asks once whether it's being read again | User, 2026-12-28 |
 | D36 | A book not read for 30 days is suggested rather than shown as being read. One turned down or set aside rests for 90 days, and a finished one is suggested after 180. Turning suggestions off lasts until they're turned on in Settings; “Continue reading” isn't a suggestion and stays | User, 2026-12-28 |
+| D37 | The Auto reading theme follows the app's Appearance setting rather than the system directly, and is the default. A theme already saved on a device stays | Tester feedback, 2026-12-28 |
+| D38 | A day needs 15 minutes of reading to count toward the streak, so opening a book for a moment doesn't. One minute still makes it a reading day in the calendar and averages. Streaks are worked out from the sessions, so this applies to earlier days too | User, 2026-12-28 |
+| D39 | Sentence marks sent to Speech Dispatcher each get an `<s/>` before them: espeak-ng 1.51 drops a mark that follows a full stop and a space, which left the highlight behind | 2026-12-28 |
 
 ## 10. Open questions
 

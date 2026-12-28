@@ -23,6 +23,7 @@ import {
   favouriteTimeOfDay,
   inYear,
   longestStreak,
+  STREAK_MINUTES,
   readingDays,
   topBooks,
   totalMinutes,
@@ -235,7 +236,7 @@ function streakHint(streak: number, longest: number): string {
   if (longest > streak) return `Your longest this year is ${pluralize(longest, 'day')}`
   if (streak > 1) return 'Your longest this year'
   if (streak === 1) return 'Read tomorrow to make it two'
-  return 'Read a little every day to start one'
+  return `Read ${STREAK_MINUTES} minutes a day to start one`
 }
 
 function wpmHint(wpm: number | null, before: number | null, pastYear: number | null): string {

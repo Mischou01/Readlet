@@ -231,17 +231,9 @@
   .options {
     display: contents;
   }
-
-  .short {
-    display: none;
-  }
 }
 
 @media (max-width: 640px) {
-  .long {
-    display: none;
-  }
-
   .options .text {
     white-space: nowrap;
   }

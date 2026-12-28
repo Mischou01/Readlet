@@ -22,7 +22,7 @@ import { useLibrary } from '../state/library'
 import { savePosition } from '../state/positions'
 import { usePreferences } from '../state/preferences'
 import { showError, useToasts } from '../state/toasts'
-import { FALLBACK_PALETTE, useAuraFor, useSystemColorScheme, useThemeOverride } from '../theme/aura'
+import { FALLBACK_PALETTE, useAuraFor, useColorScheme, useThemeOverride } from '../theme/aura'
 import {
   BookView,
   type BookLayout,
@@ -122,7 +122,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   const navigate = useApp((s) => s.navigate)
   const readerPrefs = usePreferences((s) => s.prefs.reader)
   const reduceTransparency = usePreferences((s) => s.prefs.reduceTransparency)
-  const systemScheme = useSystemColorScheme()
+  const appScheme = useColorScheme()
   const windowWidth = useWindowWidth()
   const phone = usePhoneLayout()
   const touchScreen = useTouchScreen()
@@ -153,7 +153,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   const handle = useRef<BookViewHandle>(null)
 
   const palette = entry?.palette ?? FALLBACK_PALETTE
-  const theme = resolveReadingTheme(readerPrefs.theme, systemScheme)
+  const theme = resolveReadingTheme(readerPrefs.theme, appScheme)
   const accent = theme.dark ? palette.accentDark : palette.accent
   const title = entry ? bookTitle(entry) : ''
   useAuraFor(entry?.palette)
@@ -843,6 +843,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
     if (!searching) handle.current?.clearSearch()
   }, [searching])
 
+  const excerptAt = useCallback(async (f: number) => (await handle.current?.excerptAt(f)) ?? '', [])
   const seek = useDebouncedCallback((f: number) => void handle.current?.goToFraction(f), 120)
 
   const goTo = (target: string) => {
@@ -1086,6 +1087,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
           pageLabel={location?.pageItem?.label}
           bookmarks={bookmarkMarks}
           chapters={chapterMarks}
+          excerptAt={excerptAt}
           onSeek={(f, bookmark) => {
             markJump()
             const cfi = bookmark !== undefined ? placedBookmarks[bookmark]?.cfi : undefined

@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '../components/Button'
 import { Popover } from '../components/Popover'
 import {
@@ -83,18 +83,22 @@ export function DefinitionPopover(props: DefinitionPopoverProps) {
               />
             </>
           ) : (
-            <>
-              {found.download && (
-                <DownloadOffer
-                  dictionary={found.download}
-                  onDone={() => {
-                    setFound(null)
-                    setAttempt((n) => n + 1)
-                  }}
-                />
-              )}
-              <OnlineDefinition word={word} language={language} onClose={onClose} />
-            </>
+            <OnlineDefinition
+              word={word}
+              language={language}
+              onClose={onClose}
+              offer={
+                found.download && (
+                  <DownloadOffer
+                    dictionary={found.download}
+                    onDone={() => {
+                      setFound(null)
+                      setAttempt((n) => n + 1)
+                    }}
+                  />
+                )
+              }
+            />
           ))}
         <div className={styles.panelLinks}>
           <button type="button" onClick={() => onOpenExternal(wiktionaryPage(page, from))}>
@@ -201,7 +205,12 @@ function OnlineDefinition({
   word,
   language,
   onClose,
-}: Pick<DefinitionPopoverProps, 'language' | 'onClose'> & { word: string }) {
+  offer,
+}: Pick<DefinitionPopoverProps, 'language' | 'onClose'> & {
+  word: string
+  /** What else could be done, shown unless there's a definition after all. */
+  offer: ReactNode
+}) {
   const allowed = usePreferences((s) => s.prefs.onlineDictionary)
   const update = usePreferences((s) => s.update)
   const [state, setState] = useState<OnlineState>(() =>
@@ -226,6 +235,7 @@ function OnlineDefinition({
   if (state.status === 'ask') {
     return (
       <>
+        {offer}
         <p style={{ marginTop: 8 }}>
           Look this word up on Wiktionary? Readlet will send “{word}” to Wikimedia. Nothing else
           leaves your device.
@@ -251,19 +261,19 @@ function OnlineDefinition({
       </>
     )
   }
+  if (state.status === 'done' && state.groups.length > 0) {
+    return <Definitions word={word} groups={state.groups} note="From Wiktionary" />
+  }
   return (
     <>
-      {state.status === 'done' && state.groups.length > 0 ? (
-        <Definitions word={word} groups={state.groups} />
-      ) : (
-        <p style={{ marginTop: 8, color: 'var(--haze)' }}>
-          {state.status === 'loading'
-            ? 'Looking it up…'
-            : state.status === 'error'
-              ? `Couldn’t reach Wiktionary (${state.message}). Check your connection and try again.`
-              : 'Wiktionary has no entry for this word.'}
-        </p>
-      )}
+      {state.status !== 'loading' && offer}
+      <p style={{ marginTop: 8, color: 'var(--haze)' }}>
+        {state.status === 'loading'
+          ? 'Looking it up…'
+          : state.status === 'error'
+            ? `Couldn’t reach Wiktionary (${state.message}). Check your connection and try again.`
+            : 'Wiktionary has no entry for this word.'}
+      </p>
     </>
   )
 }

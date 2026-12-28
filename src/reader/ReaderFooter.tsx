@@ -16,6 +16,7 @@ export interface ChapterMark {
 const MAX_NOTCHES = 60
 /** A drag this close to a bookmark lands on it. */
 const SNAP_PX = 14
+const EXCERPT_DELAY_MS = 80
 
 export interface BookmarkMark {
   /** Where it is, as a fraction of the book. */
@@ -35,6 +36,8 @@ interface ReaderFooterProps {
   bookmarks: BookmarkMark[]
   /** In book order. */
   chapters: ChapterMark[]
+  /** Some of the text at a place, for the preview. */
+  excerptAt: (fraction: number) => Promise<string>
   /** With `bookmark` (its index) when the slider was let go on one. */
   onSeek: (fraction: number, bookmark?: number) => void
 }
@@ -47,6 +50,25 @@ function chapterAt(chapters: ChapterMark[], fraction: number): string | undefine
     label = c.label
   }
   return label
+}
+
+/** The text the bar would land on, once it rests there for a moment. */
+function Excerpt({ at, excerptAt }: { at: number } & Pick<ReaderFooterProps, 'excerptAt'>) {
+  const [text, setText] = useState('')
+  useEffect(() => {
+    let current = true
+    const timer = setTimeout(() => {
+      excerptAt(at).then(
+        (found) => current && setText(found),
+        (e) => console.warn('previewing a page failed', e),
+      )
+    }, EXCERPT_DELAY_MS)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [at, excerptAt])
+  return text && <span className={styles.seekPreviewText}>{text}</span>
 }
 
 /**
@@ -63,6 +85,7 @@ export function ReaderFooter({
   pageLabel,
   bookmarks,
   chapters,
+  excerptAt,
   onSeek,
 }: ReaderFooterProps) {
   /**
@@ -177,6 +200,7 @@ export function ReaderFooter({
               )}
               {formatPercent(preview)}
             </span>
+            <Excerpt at={preview} excerptAt={excerptAt} />
           </span>
         )}
         <input

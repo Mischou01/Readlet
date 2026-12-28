@@ -72,7 +72,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   library: { layout: 'grid', sort: 'recent', tab: 'all', shelf: null, elsewhereOpen: false },
   suggestions: { on: true, declined: {} },
   reader: {
-    theme: 'paper',
+    theme: 'system',
     font: 'literata',
     fontSize: 19,
     spacing: 'comfortable',
