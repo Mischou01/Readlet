@@ -22,7 +22,7 @@ import {
 import { findPassages } from './editions'
 import { swipeOf, WheelTurns, type Edges } from './gestures'
 import { trimToPage } from './pageSelection'
-import { collectText, textRects } from './passage'
+import { collectText, joinLines, textRects } from './passage'
 import { trimRange } from './pdfText'
 import type { Annotation } from '../lib/types'
 import { touchZoneAt, type TapZone } from './tapZones'
@@ -534,10 +534,11 @@ function paintSelection(doc: Document) {
   page.CSS.highlights.set('selected', new page.Highlight(...ranges))
 }
 
-/** tts.js can't split text into sentences without knowing a language. */
-function ensureLanguage(doc: Document, view: View) {
+/** What tts.js needs to split text into sentences: a language, and no line breaks in the source. */
+function prepareSpeech(doc: Document, view: View) {
   const root = doc.documentElement
   if (!root.lang && !root.getAttribute('xml:lang')) root.lang = view.language?.canonical || 'en'
+  joinLines(doc.body)
 }
 
 export function BookView(props: BookViewProps) {
@@ -640,7 +641,7 @@ export function BookView(props: BookViewProps) {
   const speakPage = async (view: View, index: number, highlight: (range: Range) => void) => {
     const doc = await view.book.sections[index]?.createDocument?.()
     if (!doc) return false
-    ensureLanguage(doc, view)
+    prepareSpeech(doc, view)
     view.tts = await createTts(doc, highlight)
     spoken.current = { index, doc }
     return hasText(doc)
@@ -651,7 +652,7 @@ export function BookView(props: BookViewProps) {
     if (!view) throw new Error('the book isn’t open yet')
     if (!view.isFixedLayout) {
       const doc = view.renderer.getContents()[0]?.doc
-      if (doc) ensureLanguage(doc, view)
+      if (doc) prepareSpeech(doc, view)
       await view.initTTS('sentence', highlight)
     } else if (!spoken.current) {
       await speakPage(view, shownPages(view)[0] ?? 0, highlight)

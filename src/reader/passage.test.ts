@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { passageFromRange, textRects } from './passage'
+import { joinLines, passageFromRange, textRects } from './passage'
 import { markNames, ssmlFromMark } from './ssml'
 
 function page(html: string): Document {
@@ -37,7 +37,26 @@ describe('textRects', () => {
   })
 })
 
+describe('joinLines', () => {
+  it('turns source line breaks into spaces, leaving ranges and preformatted text alone', () => {
+    const doc = page('<p>He gave some\nback-talk\nto <em>two\nducks</em>.</p><pre>a\nb</pre>')
+    const marked = select(doc, 'back-talk', 'two')
+    joinLines(doc.body)
+    expect(doc.body.textContent).toBe('He gave some back-talk to two ducks.a\nb')
+    expect(marked.toString()).toBe('back-talk to two')
+  })
+})
+
 describe('passageFromRange', () => {
+  it('keeps a sentence whole where the book’s source breaks the line', () => {
+    const doc = page('<p>He gave some\nback-talk to two\nducks. Then home.</p>')
+    const passage = passageFromRange(select(doc, 'He', 'home.'), 'en')
+    expect([...(passage?.sentences.values() ?? [])].map((r) => r.toString())).toEqual([
+      'He gave some\nback-talk to two\nducks.',
+      'Then home.',
+    ])
+  })
+
   it('says exactly the selection, from mid-sentence, with a mark before each sentence', () => {
     const doc = page('<p>It was dark. The <em>storm</em> came in fast. Nobody slept.</p>')
     const passage = passageFromRange(select(doc, 'storm', 'fast.'), 'en')

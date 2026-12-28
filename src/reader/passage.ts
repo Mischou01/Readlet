@@ -70,6 +70,24 @@ function segmenter(language: string | null): Intl.Segmenter {
   }
 }
 
+/**
+ * Turns line breaks in the book's source into spaces, as they show on the page: splitting text
+ * into sentences takes each for the end of one. One character for another, so places (CFIs) and
+ * highlights stay where they are.
+ */
+export function joinLines(root: Element) {
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n as Text
+    if (text.parentElement?.closest('pre')) continue
+    for (let i = text.data.indexOf('\n'); i >= 0; i = text.data.indexOf('\n', i + 1)) {
+      // In this order, a range that starts right after the break still does.
+      text.insertData(i, ' ')
+      text.deleteData(i + 1, 1)
+    }
+  }
+}
+
 /** The selected text in `range`, piece by piece; paragraphs are joined with a line break. */
 export function collectText(range: Range): { text: string; pieces: Piece[] } {
   const root = range.commonAncestorContainer
@@ -94,7 +112,7 @@ export function collectText(range: Range): { text: string; pieces: Piece[] } {
     if (pieces.length && block !== lastBlock) text += '\n'
     lastBlock = block
     pieces.push({ node, start, end, at: text.length })
-    text += node.data.slice(start, end)
+    text += node.data.slice(start, end).replace(/\n/g, ' ')
   }
   return { text, pieces }
 }
