@@ -11,6 +11,7 @@ import {
   type ElsewhereBook,
   type Reading,
   type ReadingStatus,
+  type Session,
   type Shelf,
 } from '../lib/types'
 import type { LibrarySort, LibraryTab } from '../state/preferences'
@@ -222,12 +223,24 @@ export function filterBooks(
   )
 }
 
-/** The book for the "continue reading" hero: the most recently read unfinished book. */
-export function pickCurrentBook(books: LibraryBook[]): LibraryBook | null {
-  let best: LibraryBook | null = null
-  for (const book of books) {
-    if (book.status !== 'reading' || book.entry.drm) continue
-    if (!best || lastActiveAt(book) > lastActiveAt(best)) best = book
-  }
-  return best
+/** Read for less than this in all, a book was only looked into. */
+const LOOKED_INTO_MS = 60_000
+
+/**
+ * The book for the "continue reading" hero: the most recently read unfinished book. One that was
+ * only looked into doesn't take the place of one that's being read.
+ */
+export function pickCurrentBook(
+  books: readonly LibraryBook[],
+  sessions: readonly Session[],
+): LibraryBook | null {
+  const readMs = new Map<string, number>()
+  for (const s of sessions) readMs.set(s.book, (readMs.get(s.book) ?? 0) + s.activeMs)
+  const beingRead = (b: LibraryBook) => (readMs.get(b.fingerprint) ?? 0) >= LOOKED_INTO_MS
+  const [current] = books
+    .filter((b) => b.status === 'reading' && !b.entry.drm)
+    .sort(
+      (a, b) => Number(beingRead(b)) - Number(beingRead(a)) || lastActiveAt(b) - lastActiveAt(a),
+    )
+  return current ?? null
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { BookEntry, ReadingStatus } from '../lib/types'
-import { book } from '../test/fixtures'
-import { suggestBooks } from './suggest'
+import type { BookEntry, ReadingStatus, Session } from '../lib/types'
+import { book, session } from '../test/fixtures'
+import type { LibraryBook } from './model'
+import { suggestBooks, type SuggestionOptions } from './suggest'
 
 const DAY = 86_400_000
 const NOW = new Date(2026, 11, 28, 12).getTime()
@@ -23,14 +24,24 @@ function a(fp: string, status: ReadingStatus | null, days: number, entry: Partia
   )
 }
 const inSeries = (seriesIndex: number) => ({ series: 'Earthsea', seriesIndex })
-const kinds = (...args: Parameters<typeof suggestBooks>) =>
-  suggestBooks(...args).map((s) => `${s.kind}:${s.book.fingerprint}`)
+const kinds = (
+  books: LibraryBook[],
+  options: SuggestionOptions,
+  now: number,
+  sessions: Session[] = [],
+) => suggestBooks(books, sessions, options, now).map((s) => `${s.kind}:${s.book.fingerprint}`)
 
 describe('suggestBooks', () => {
   it('shows only the book being read', () => {
     const books = [a('now', 'reading', 2), a('old', 'reading', 200), a('new', null, 0)]
     expect(kinds(books, ON, NOW)).toEqual(['current:now'])
     expect(kinds(books, { ...ON, on: false }, NOW)).toEqual(['current:now'])
+  })
+
+  it('shows a book just looked into when the one read before it is from long ago', () => {
+    const books = [a('old', 'reading', 200), a('new', 'reading', 0)]
+    const sessions = [session(new Date(ago(200)), 30, { book: 'old' })]
+    expect(kinds(books, ON, NOW, sessions)).toEqual(['current:new'])
   })
 
   it('orders the rest: the series, one to get back to, then the newest', () => {

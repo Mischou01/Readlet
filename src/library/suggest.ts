@@ -2,6 +2,7 @@
 // the best first. Pure, covered by suggest.test.ts.
 
 import { formatAgo, formatSeries } from '../lib/format'
+import type { Session } from '../lib/types'
 import { lastActiveAt, pickCurrentBook, seriesKey, sortBooks, type LibraryBook } from './model'
 
 const DAY = 86_400_000
@@ -31,11 +32,13 @@ export interface SuggestionOptions {
 
 export function suggestBooks(
   all: LibraryBook[],
+  sessions: readonly Session[],
   { on, declined }: SuggestionOptions,
   now = Date.now(),
 ): Suggestion[] {
-  const current = pickCurrentBook(all)
-  if (current && now - lastActiveAt(current) < CURRENT_MS) {
+  const recent = all.filter((b) => now - lastActiveAt(b) < CURRENT_MS)
+  const current = pickCurrentBook(recent, sessions)
+  if (current) {
     return [{ book: current, kind: 'current', heading: 'Continue reading', why: '' }]
   }
   if (!on) return []

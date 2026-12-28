@@ -9,6 +9,7 @@ import { isAndroid } from '../lib/platform'
 import { useApp } from '../state/app'
 import { useElsewhereBooks, useLibrary, useLibraryBooks } from '../state/library'
 import { usePreferences } from '../state/preferences'
+import { useStats } from '../state/stats'
 import { useAuraFor } from '../theme/aura'
 import { pickAndAddBooks, pickLibraryFolder } from './actions'
 import { BookCollection } from './BookCollection'
@@ -30,7 +31,13 @@ export function LibraryView() {
   const [query, setQuery] = useState('')
   const [findingOnline, setFindingOnline] = useState<string | null>(null)
   const suggestions = usePreferences((s) => s.prefs.suggestions)
-  const [pick, ...others] = useMemo(() => suggestBooks(books, suggestions), [books, suggestions])
+  const sessions = useStats((s) => s.sessions)
+  // What to continue depends on them: without them it could show one book, then change to another.
+  const statsLoaded = useStats((s) => s.loaded)
+  const [pick, ...others] = useMemo(
+    () => suggestBooks(books, sessions, suggestions),
+    [books, sessions, suggestions],
+  )
   useAuraFor(pick?.book.entry.palette)
 
   const actions = (
@@ -68,7 +75,7 @@ export function LibraryView() {
           <EmptyLibrary />
         ) : (
           <>
-            {books.length > 0 && !query && (
+            {books.length > 0 && statsLoaded && !query && (
               <section className={styles.hero} aria-label={pick?.heading ?? 'Today'}>
                 {pick && <Hero key={pick.book.fingerprint} pick={pick} others={others} />}
                 <aside className={pick ? styles.aside : styles.asideAlone}>

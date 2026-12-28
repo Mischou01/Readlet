@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { book, highlight } from '../test/fixtures'
+import { book, highlight, session } from '../test/fixtures'
 import {
   filterBooks,
   groupBySeries,
@@ -129,8 +129,18 @@ describe('filterBooks', () => {
 
 describe('pickCurrentBook', () => {
   it('picks the most recently read unfinished book that can be opened', () => {
-    expect(pickCurrentBook([waves, dune, emma, locked])?.fingerprint).toBe('d')
-    expect(pickCurrentBook([emma])).toBeNull()
+    expect(pickCurrentBook([waves, dune, emma, locked], [])?.fingerprint).toBe('d')
+    expect(pickCurrentBook([emma], [])).toBeNull()
+  })
+
+  it('keeps to the book being read when another was only looked into since', () => {
+    const at = new Date(2026, 9, 26)
+    const read = session(at, 6, { book: 'w' })
+    const peek = session(at, 0.5, { book: 'd' })
+    expect(pickCurrentBook([waves, dune], [read])?.fingerprint).toBe('w')
+    expect(pickCurrentBook([waves, dune], [read, peek])?.fingerprint).toBe('w')
+    // Short looks add up.
+    expect(pickCurrentBook([waves, dune], [read, peek, peek])?.fingerprint).toBe('d')
   })
 })
 

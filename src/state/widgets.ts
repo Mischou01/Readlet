@@ -79,7 +79,7 @@ export function widgetSnapshot({
       palette: b.entry.palette ?? FALLBACK_PALETTE,
     }
   }
-  const current = pickCurrentBook([...books])
+  const current = pickCurrentBook(books, sessions)
   const shelf = books
     .filter((b) => b.status === 'reading' && !b.entry.drm)
     .sort((a, b) => lastActiveAt(b) - lastActiveAt(a))
