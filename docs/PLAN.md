@@ -24,7 +24,8 @@ This is the living plan. Update **Status** and the **Decisions log** whenever ei
 | Sync (2026-10-25) | **kDrive done**: reading data through a kDrive folder with a personal API token in the system keyring; Google Drive next |
 | Library and reading extras (2026-10-24) | **done**: book details, deleting books, series grouping, zoom and view lock for PDFs and comics (§6, D23–D26). Checked in Chromium at desktop and phone sizes with a mocked core; not yet on a phone or in WebKitGTK |
 | 0.1.2 (2026-12-21) | **done**: PDFs can be searched, read aloud to the end and shown dark; swipes and the wheel turn their pages; scrolled text goes on past a chapter's end; highlights move to a new edition; opening a book no longer hides another device's place (D28–D31). Checked in Chromium at desktop and phone sizes with a mocked core; not yet on a phone or in WebKitGTK |
-| 0.1.3 (2026-12-28) | **done, not released**: reading history and rereads, “Set aside”, suggestions of what to read next, changing highlights and notes from the Highlights page (D34–D36). Checked in Chromium at desktop and phone sizes with the real store behind it; not yet on a phone or in WebKitGTK |
+| 0.1.3 (2026-12-28) | **done**: reading history and rereads, “Set aside”, suggestions of what to read next, changing highlights and notes from the Highlights page (D34–D36). Checked in Chromium at desktop and phone sizes with the real store behind it; not yet on a phone or in WebKitGTK |
+| 0.1.4 (2026-12-28) | **done**: Contents, Search and Text settings lie over the page; bookmarks, highlights and devices' places are compared by the text rather than the page's end; the app's appearance follows the reading theme (D40). The reader was checked in Chromium with a mocked core; not yet on a phone or in the packaged app |
 
 Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 
