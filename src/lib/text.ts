@@ -4,13 +4,32 @@ import type { BookEntry } from './types'
 
 const ARTICLES = /^(the|a|an)\s+/i
 
-/** "Ursula K. Le Guin - The Dispossessed.epub" → title and author guessed from the file name. */
+const NAME_WORD =
+  /^(\p{Lu}[\p{L}.'’-]*|van|von|der|den|ter|ten|de|du|da|di|del|della|la|le|bin|ibn|al|el)$/u
+const NOT_IN_NAMES = /^(the|a|an|of|in|on|to|for|and|with|from)$/i
+
+/** Whether it could be one or more people: "Rick van Hattem", "Leonard Susskind, Art Friedman". */
+function looksLikeNames(text: string): boolean {
+  const words = text.split(/[\s,;&]+/).filter(Boolean)
+  return words.length > 1 && words.every((w) => NAME_WORD.test(w) && !NOT_IN_NAMES.test(w))
+}
+
+/**
+ * "Ursula K. Le Guin - The Dispossessed.epub" → title and author guessed from the file name. The
+ * author is taken to come first, unless only the second part looks like a name.
+ */
 export function guessFromFileName(path: string): { title: string; author: string | null } {
   const name = path.split('/').pop() ?? path
   const stem = name.replace(/\.fb2\.zip$/i, '').replace(/\.[^.]+$/, '')
   const cleaned = stem.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim()
   const parts = cleaned.split(/\s+[-–—]\s+/)
-  if (parts.length === 2 && parts[0] && parts[1]) return { author: parts[0], title: parts[1] }
+  const [first, second] = parts
+  if (parts.length === 2 && first && second) {
+    // Download sites add a number at the end: "Python for Data Analysis - Wes McKinney_1121".
+    const name = second.replace(/ \d+$/, '')
+    if (looksLikeNames(name) && !looksLikeNames(first)) return { author: name, title: first }
+    return { author: first, title: second }
+  }
   return { title: cleaned || name, author: null }
 }
 

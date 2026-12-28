@@ -16,7 +16,7 @@ use crate::store::model::{BookRecord, COVER_FIELD, DETAIL_FIELDS, Stamped};
 /// Bump to rebuild the cache after a schema change.
 const SCHEMA_VERSION: i32 = 1;
 /// Bump to re-extract metadata for every book (e.g. after improving the extractor).
-pub const METADATA_VERSION: i64 = 2;
+pub const METADATA_VERSION: i64 = 3;
 
 /// What the scanner knows about a file before its metadata is extracted.
 #[derive(Debug, Clone, PartialEq)]

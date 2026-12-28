@@ -90,6 +90,20 @@ describe('text', () => {
       author: 'Ursula K. Le Guin',
       title: 'The Dispossessed',
     })
+    expect(guessFromFileName('Mastering-Python - Rick van Hattem.pdf')).toEqual({
+      author: 'Rick van Hattem',
+      title: 'Mastering-Python',
+    })
+    expect(
+      guessFromFileName('Classical Mechanics_ The Theor - Leonard Susskind, George Hrabo_967.pdf'),
+    ).toEqual({
+      author: 'Leonard Susskind, George Hrabo',
+      title: 'Classical Mechanics The Theor',
+    })
+    // Either part could be a name, or neither: the author comes first.
+    expect(guessFromFileName('Stephen King - Pet Sematary.epub').author).toBe('Stephen King')
+    expect(guessFromFileName('Homer - The Odyssey.epub').author).toBe('Homer')
+    expect(guessFromFileName('George Orwell - 1984.epub').title).toBe('1984')
     expect(guessFromFileName('my_book.fb2.zip')).toEqual({ title: 'my book', author: null })
   })
 
