@@ -43,7 +43,7 @@ interface FindDetailsProps {
  * use. Searching starts as soon as this opens: opening it is the reader asking.
  */
 export function FindDetails({ entry, form, hasCover, onUse }: FindDetailsProps) {
-  const [query, setQuery] = useState(() => searchQueryFor(entry))
+  const [query, setQuery] = useState(() => searchQueryFor(entry, form))
   const [results, setResults] = useState<FoundBook[] | null>(null)
   // The first search starts as soon as this opens.
   const [busy, setBusy] = useState(true)
@@ -67,6 +67,7 @@ export function FindDetails({ entry, form, hasCover, onUse }: FindDetailsProps) 
     setBusy(true)
     setError(null)
     setPicked(null)
+    setResults(null)
     show(await answer(q))
   }
 
@@ -208,7 +209,7 @@ export function FindDetails({ entry, form, hasCover, onUse }: FindDetailsProps) 
         <Button
           size="small"
           type="submit"
-          disabled={busy || !query.trim()}
+          disabled={!query.trim()}
           icon={<Search size={16} strokeWidth={1.8} aria-hidden="true" />}
         >
           Search

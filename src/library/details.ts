@@ -78,11 +78,20 @@ export function detailsPatch(initial: DetailsForm, form: DetailsForm): BookDetai
 
 // -- Finding details online --------------------------------------------------------------------
 
-/** The first search for a book: its ISBN when it has one, otherwise its title and first author. */
-export function searchQueryFor(entry: BookEntry): string {
-  const identifier = entry.identifier ? formatIdentifier(entry.identifier) : null
-  if (identifier?.startsWith('ISBN ')) return identifier.slice('ISBN '.length)
-  return [bookTitle(entry), bookAuthors(entry)[0]].filter(Boolean).join(' ')
+/**
+ * The first search for a book, from the form as it is now: its ISBN when it has one, otherwise its
+ * title and first author. A title or author typed over an ISBN that wasn't says to go by those.
+ */
+export function searchQueryFor(entry: BookEntry, form: DetailsForm): string {
+  const saved = detailsForm(entry)
+  const retyped = form.title !== saved.title || form.authors !== saved.authors
+  const identifier = formatIdentifier(form.identifier)
+  if (identifier?.startsWith('ISBN ') && (!retyped || form.identifier !== saved.identifier)) {
+    return identifier.slice('ISBN '.length)
+  }
+  const title = form.title.trim() || bookTitle(entry)
+  const author = form.authors.trim().split('\n')[0] || (retyped ? '' : bookAuthors(entry)[0])
+  return [title, author].filter(Boolean).join(' ')
 }
 
 /** What Open Library found, as the form's text; blank where it found nothing. */

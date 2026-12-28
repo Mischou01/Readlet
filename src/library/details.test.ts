@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
+import type { BookEntry } from '../lib/types'
 import { entry } from '../test/fixtures'
 import {
   detailsForm,
@@ -8,6 +9,7 @@ import {
   foundForm,
   parseSeriesIndex,
   searchQueryFor,
+  type DetailsForm,
 } from './details'
 
 describe('detailsPatch', () => {
@@ -60,10 +62,15 @@ describe('parseSeriesIndex', () => {
 
 describe('finding details online', () => {
   it('searches by ISBN when the book has one', () => {
-    expect(searchQueryFor(entry({ identifier: 'urn:isbn:9780425285930' }))).toBe('9780425285930')
-    expect(searchQueryFor(entry({ identifier: 'uuid:1234' }))).toBe(
-      'Pride and Prejudice Jane Austen',
-    )
+    const query = (book: BookEntry, typed: Partial<DetailsForm> = {}) =>
+      searchQueryFor(book, { ...detailsForm(book), ...typed })
+    const withIsbn = entry({ identifier: 'urn:isbn:9780425285930' })
+    expect(query(withIsbn)).toBe('9780425285930')
+    expect(query(entry({ identifier: 'uuid:1234' }))).toBe('Pride and Prejudice Jane Austen')
+    // What was typed in the form counts, not what's saved.
+    expect(query(withIsbn, { title: 'Emma' })).toBe('Emma Jane Austen')
+    expect(query(withIsbn, { title: 'Emma', identifier: '9780141439587' })).toBe('9780141439587')
+    expect(query(entry(), { authors: '' })).toBe('Pride and Prejudice')
   })
 
   it('offers only what was found and differs, without overwriting anything', () => {
