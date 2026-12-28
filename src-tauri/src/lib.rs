@@ -124,6 +124,8 @@ pub fn run() {
             commands::get_positions,
             commands::set_progress,
             commands::set_status,
+            commands::reopen_book,
+            commands::put_reading,
             commands::put_annotation,
             commands::delete_annotation,
             commands::list_sessions,

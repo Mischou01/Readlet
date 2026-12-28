@@ -1,9 +1,19 @@
-import { BookOpen, Copy, Download, PencilLine, Search, SlidersVertical } from 'lucide-react'
+import {
+  BookOpen,
+  Copy,
+  Download,
+  Ellipsis,
+  PencilLine,
+  Search,
+  SlidersVertical,
+  Trash2,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { AppHeader } from '../components/AppHeader'
 import { AuraField } from '../components/AuraField'
 import { Button, IconButton } from '../components/Button'
 import { Cover } from '../components/Cover'
+import { MenuButton, type MenuEntry } from '../components/Menu'
 import { copyText } from '../lib/clipboard'
 import { formatAuthors, formatDay, pluralize } from '../lib/format'
 import { HIGHLIGHTS, markerBackground } from '../lib/highlightColors'
@@ -16,6 +26,7 @@ import { useApp } from '../state/app'
 import { useAllBooks, useVisibleShelves } from '../state/library'
 import { showError, useToasts } from '../state/toasts'
 import { useAuraFor, useColorScheme } from '../theme/aura'
+import { removeHighlight, saveNote, updateHighlight } from './edit'
 import styles from './highlights.module.css'
 import {
   booksWithHighlights,
@@ -24,6 +35,7 @@ import {
   exportFiles,
   groupHighlights,
 } from './model'
+import { NoteDialog } from './NoteDialog'
 
 /** Every highlight in one place, with filters, search and Markdown export (docs/PLAN.md §6). */
 export function HighlightsView({ initialBook }: { initialBook?: string }) {
@@ -284,6 +296,27 @@ function HighlightItem({
   highlight: Annotation
   dark: boolean
 }) {
+  const [editingNote, setEditingNote] = useState(false)
+  const noteLabel = highlight.note?.trim() ? 'Edit note' : 'Add a note'
+  const menu: MenuEntry[] = [
+    { heading: 'Colour', id: 'h-colour' },
+    ...HIGHLIGHT_COLORS.map((color): MenuEntry => ({
+      id: color,
+      label: HIGHLIGHTS[color].label,
+      icon: <span className={styles.menuSwatch} style={{ background: HIGHLIGHTS[color].hex }} />,
+      checked: highlight.color === color,
+      // Picking a colour makes it a highlight in its own right, kept if the note goes.
+      onSelect: () => void updateHighlight(book.fingerprint, highlight, { color, fromNote: false }),
+    })),
+    { separator: true, id: 's-delete' },
+    {
+      id: 'delete',
+      label: 'Delete',
+      icon: <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />,
+      danger: true,
+      onSelect: () => void removeHighlight(book.fingerprint, highlight),
+    },
+  ]
   const copy = async () => {
     const ok = await copyText(citation(book, highlight))
     if (ok) useToasts.getState().show({ message: 'Copied to the clipboard' })
@@ -314,10 +347,33 @@ function HighlightItem({
           <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
           Go to passage
         </button>
+        <IconButton label={noteLabel} className={styles.copy} onClick={() => setEditingNote(true)}>
+          <PencilLine size={15} strokeWidth={1.8} aria-hidden="true" />
+        </IconButton>
         <IconButton label="Copy highlight" className={styles.copy} onClick={() => void copy()}>
           <Copy size={15} strokeWidth={1.8} aria-hidden="true" />
         </IconButton>
+        <MenuButton
+          label="Change highlight"
+          title="Change highlight"
+          align="end"
+          className={styles.more}
+          items={menu}
+        >
+          <Ellipsis size={16} strokeWidth={1.8} aria-hidden="true" />
+        </MenuButton>
       </div>
+      {editingNote && (
+        <NoteDialog
+          quote={highlight.text}
+          initial={highlight.note ?? ''}
+          onClose={() => setEditingNote(false)}
+          onSave={(note) => {
+            setEditingNote(false)
+            saveNote(book.fingerprint, highlight, note)
+          }}
+        />
+      )}
     </article>
   )
 }

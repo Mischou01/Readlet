@@ -51,6 +51,13 @@ export interface ProgressInput {
   label?: string
 }
 
+export interface ReadingInput {
+  id: string
+  startedAt?: number | null
+  finishedAt?: number | null
+  deleted?: boolean
+}
+
 export interface ExportFile {
   name: string
   content: string
@@ -118,6 +125,11 @@ export const api = {
     invoke<BookRecord>('set_progress', { fingerprint, progress }),
   setStatus: (fingerprint: string, status: string) =>
     invoke<BookRecord>('set_status', { fingerprint, status }),
+  /** Undoes finishing a book: that reading goes on. */
+  reopenBook: (fingerprint: string) => invoke<BookRecord>('reopen_book', { fingerprint }),
+  /** Changes a reading's dates, adds a past one (with a new id) or deletes one. */
+  putReading: (fingerprint: string, reading: ReadingInput) =>
+    invoke<BookRecord>('put_reading', { fingerprint, reading }),
   putAnnotation: (fingerprint: string, annotation: AnnotationInput) =>
     invoke<BookRecord>('put_annotation', { fingerprint, annotation }),
   deleteAnnotation: (fingerprint: string, id: string) =>

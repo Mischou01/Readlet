@@ -51,6 +51,12 @@ export function SettingsSheet() {
             checked={prefs.reduceTransparency}
             onChange={(reduceTransparency) => update({ reduceTransparency })}
           />
+          <Switch
+            label="Suggest what to read next"
+            hint="In your library, when you’re between books"
+            checked={prefs.suggestions.on}
+            onChange={(on) => update({ suggestions: { on } })}
+          />
         </section>
 
         <section>

@@ -8,6 +8,7 @@ import { pluralize } from '../lib/format'
 import { isAndroid } from '../lib/platform'
 import { useApp } from '../state/app'
 import { useElsewhereBooks, useLibrary, useLibraryBooks } from '../state/library'
+import { usePreferences } from '../state/preferences'
 import { useAuraFor } from '../theme/aura'
 import { pickAndAddBooks, pickLibraryFolder } from './actions'
 import { BookCollection } from './BookCollection'
@@ -16,20 +17,8 @@ import { GoalCard } from './GoalCard'
 import { Hero } from './Hero'
 import { useIndexer } from './indexer'
 import styles from './library.module.css'
-import { pickCurrentBook, sortBooks, type LibraryBook } from './model'
 import { ResurfaceCard } from './ResurfaceCard'
-
-/** The hero book: what you're reading, or else the newest unread book. */
-function heroBook(books: LibraryBook[]): LibraryBook | null {
-  return (
-    pickCurrentBook(books) ??
-    sortBooks(
-      books.filter((b) => b.status === 'toRead' && !b.entry.drm),
-      'added',
-    )[0] ??
-    null
-  )
-}
+import { suggestBooks } from './suggest'
 
 export function LibraryView() {
   const books = useLibraryBooks()
@@ -40,8 +29,9 @@ export function LibraryView() {
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   const [findingOnline, setFindingOnline] = useState<string | null>(null)
-  const hero = useMemo(() => heroBook(books), [books])
-  useAuraFor(hero?.entry.palette)
+  const suggestions = usePreferences((s) => s.prefs.suggestions)
+  const [pick, ...others] = useMemo(() => suggestBooks(books, suggestions), [books, suggestions])
+  useAuraFor(pick?.book.entry.palette)
 
   const actions = (
     <>
@@ -78,12 +68,12 @@ export function LibraryView() {
           <EmptyLibrary />
         ) : (
           <>
-            {hero && !query && (
-              <section className={styles.hero} aria-label="Continue reading">
-                <Hero book={hero} />
-                <aside className={styles.aside}>
+            {books.length > 0 && !query && (
+              <section className={styles.hero} aria-label={pick?.heading ?? 'Today'}>
+                {pick && <Hero key={pick.book.fingerprint} pick={pick} others={others} />}
+                <aside className={pick ? styles.aside : styles.asideAlone}>
                   <ResurfaceCard books={books} />
-                  <GoalCard current={hero.status === 'reading' ? hero : null} />
+                  <GoalCard current={pick?.kind === 'current' ? pick.book : null} />
                 </aside>
               </section>
             )}

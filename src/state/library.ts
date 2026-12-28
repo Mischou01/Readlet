@@ -52,6 +52,8 @@ interface LibraryState {
   /** Reports which books came or went since the last scan. */
   scanFinished: (report: ScanReport) => Promise<void>
   setStatus: (fingerprint: string, status: ReadingStatus) => Promise<void>
+  /** Undoes finishing a book. */
+  reopen: (fingerprint: string) => Promise<void>
   setShelves: (shelves: Shelf[]) => void
 }
 
@@ -209,6 +211,9 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   },
   setStatus: async (fingerprint, status) => {
     get().putRecord(await api.setStatus(fingerprint, status))
+  },
+  reopen: async (fingerprint) => {
+    get().putRecord(await api.reopenBook(fingerprint))
   },
   setShelves: (shelves) => set({ shelves }),
 }))

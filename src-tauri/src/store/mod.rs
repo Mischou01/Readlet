@@ -3,7 +3,8 @@
 //! ```text
 //! <library>/.readlet/devices/<device-id>/
 //!   device.json                  { name } so people can tell the folders apart
-//!   books/<fingerprint>.json     progress, status, highlights, notes, bookmarks, edited details
+//!   books/<fingerprint>.json     progress, status, readings, highlights, notes, bookmarks,
+//!                                edited details
 //!   covers/<fingerprint>-<t>.jpg covers the reader chose (the record says which one applies)
 //!   catalog.json                 the books this device has, so others can show them (`cards`)
 //!   cards/<fingerprint>.jpg      small covers of those books, for the ones being read
@@ -20,6 +21,7 @@
 
 pub mod merge;
 pub mod model;
+pub mod readings;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -348,9 +350,22 @@ impl Store {
         Ok(merged)
     }
 
+    /// Saves a book's status and readings, as changed from its merged record.
+    pub fn save_readings(&self, fingerprint: &str, changed: BookRecord) -> Result<BookRecord> {
+        self.update_book(fingerprint, |own| {
+            own.status = changed.status;
+            own.readings
+                .retain(|r| !changed.readings.iter().any(|c| c.id == r.id));
+            own.readings.extend(changed.readings);
+            Ok(())
+        })
+    }
+
     /// Where each device last was in a book, the most recent first. The merged record only keeps
     /// the newest position; this keeps them apart so the reader can be told where the others are.
+    /// Places from before the book was started over are left out.
     pub fn positions(&self, fingerprint: &str) -> Vec<DevicePosition> {
+        let since = self.with_book(fingerprint, readings::restarted_at);
         let mut positions: Vec<DevicePosition> = self
             .devices()
             .into_iter()
@@ -364,6 +379,7 @@ impl Store {
                 })
             })
             .collect();
+        positions.retain(|p| since.is_none_or(|at| p.progress.updated_at >= at));
         positions.sort_by_key(|p| std::cmp::Reverse(p.progress.updated_at));
         positions
     }
@@ -1100,6 +1116,46 @@ mod tests {
                 .positions("ffffffffffffffffffffffffffffffff")
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn starting_a_book_over_leaves_earlier_places_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let laptop = Store::open(dir.path(), LAPTOP, "Laptop").unwrap();
+        let place = |at| Progress {
+            cfi: "epubcfi(/6/2)".into(),
+            fraction: 1.0,
+            label: None,
+            updated_at: at,
+        };
+        laptop
+            .update_book(FP, |r| {
+                r.progress = Some(place(5));
+                r.status = Some(Stamped {
+                    value: "finished".into(),
+                    updated_at: 5,
+                });
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(laptop.positions(FP).len(), 1);
+
+        let again = readings::set_status(&laptop.book(FP), "reading", 9, "r2", |_| None).unwrap();
+        let saved = laptop.save_readings(FP, again).unwrap();
+        assert_eq!(saved.readings.len(), 2);
+        assert!(saved.progress.is_none());
+        assert!(laptop.positions(FP).is_empty());
+
+        laptop
+            .update_book(FP, |r| {
+                r.progress = Some(place(10));
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(laptop.positions(FP).len(), 1);
+        // What was saved reads back the same.
+        laptop.invalidate_books(&[FP.to_owned()]);
+        assert_eq!(laptop.book(FP).readings, saved.readings);
     }
 
     #[test]

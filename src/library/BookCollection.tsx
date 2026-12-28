@@ -61,6 +61,7 @@ const TABS: { id: LibraryTab; label: string }[] = [
   { id: 'reading', label: 'Reading' },
   { id: 'toRead', label: 'To read' },
   { id: 'finished', label: 'Finished' },
+  { id: 'setAside', label: 'Set aside' },
 ]
 
 const SORTS: { id: LibrarySort; label: string }[] = [
@@ -110,13 +111,23 @@ export function BookCollection({
   )
   const shown = useMemo(() => [...books, ...among], [books, among])
   const counts = useMemo(() => {
-    const c: Record<LibraryTab, number> = { all: 0, reading: 0, toRead: 0, finished: 0 }
+    const c: Record<LibraryTab, number> = {
+      all: 0,
+      reading: 0,
+      toRead: 0,
+      finished: 0,
+      setAside: 0,
+    }
     for (const b of filterBooks(shown, { tab: 'all', query, shelf })) {
       c.all += 1
       c[b.status] += 1
     }
     return c
   }, [shown, query, shelf])
+
+  // Few books are set aside, if any, and phones have little room for tabs.
+  const anySetAside = tab === 'setAside' || shown.some((b) => b.status === 'setAside')
+  const tabs = anySetAside ? TABS : TABS.filter((t) => t.id !== 'setAside')
 
   const visible = useMemo(
     () => sortBooks(filterBooks(shown, { tab, query, shelf }), sort),
@@ -241,7 +252,7 @@ export function BookCollection({
     <section className={styles.books} aria-label="Your books">
       <div className={styles.booksBar}>
         <div className={styles.tabs} role="tablist" aria-label="Filter books">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -410,6 +421,8 @@ function emptyMessage(tab: LibraryTab, query: string, shelf: Shelf | null): stri
       return 'Nothing waiting. Books you haven’t started show up here.'
     case 'finished':
       return 'Books you finish will gather here.'
+    case 'setAside':
+      return 'Books you put off for later show up here.'
     default:
       return 'No books yet.'
   }
@@ -508,6 +521,11 @@ function BookTile({ book, inSeries, selection, onClick, onMenu }: ItemProps) {
           <span className={styles.numeric} style={{ fontSize: 12 }}>
             {formatPercent(book.fraction)}
           </span>
+        </div>
+      )}
+      {book.status === 'setAside' && (
+        <div className={styles.tileMeta}>
+          Set aside{book.fraction > 0 && ` at ${formatPercent(book.fraction)}`}
         </div>
       )}
       {book.status === 'finished' && (

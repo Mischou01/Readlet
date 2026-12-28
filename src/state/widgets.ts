@@ -8,7 +8,7 @@ import { useToday } from '../lib/hooks'
 import { api, events, subscribeAll } from '../lib/ipc'
 import { isAndroid, useOnHide } from '../lib/platform'
 import type { Palette, Session } from '../lib/types'
-import { pickCurrentBook, type LibraryBook } from '../library/model'
+import { lastActiveAt, pickCurrentBook, type LibraryBook } from '../library/model'
 import { paceFor } from '../stats/pace'
 import { currentStreak, dayTotals, minutesOn, STREAK_MINUTES } from '../stats/stats'
 import { FALLBACK_PALETTE } from '../theme/aura'
@@ -82,7 +82,7 @@ export function widgetSnapshot({
   const current = pickCurrentBook([...books])
   const shelf = books
     .filter((b) => b.status === 'reading' && !b.entry.drm)
-    .sort((a, b) => b.lastReadAt - a.lastReadAt)
+    .sort((a, b) => lastActiveAt(b) - lastActiveAt(a))
     .slice(0, SHELF_SIZE)
   const totals = dayTotals(sessions)
   const minutes = minutesOn(totals, today)

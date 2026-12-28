@@ -3,6 +3,7 @@
 
 import { create } from 'zustand'
 import { api } from '../lib/ipc'
+import { REST_MS, type SuggestionOptions } from '../library/suggest'
 
 export type Appearance = 'system' | 'light' | 'dark'
 export type ReadingThemeId = 'system' | 'paper' | 'sepia' | 'dusk' | 'night'
@@ -10,7 +11,7 @@ export type ReadingFont = 'literata' | 'newsreader' | 'atkinson' | 'publisher'
 export type LineSpacing = 'compact' | 'comfortable' | 'airy'
 export type Margins = 'narrow' | 'medium' | 'wide'
 export type LibrarySort = 'recent' | 'title' | 'author' | 'series' | 'added'
-export type LibraryTab = 'all' | 'reading' | 'toRead' | 'finished'
+export type LibraryTab = 'all' | 'reading' | 'toRead' | 'finished' | 'setAside'
 export type LibraryLayout = 'grid' | 'list'
 /** How long the screen stays on after the last page turn or tap, in minutes; 0 leaves it to
  * the system's own timeout. */
@@ -48,6 +49,8 @@ export interface Preferences {
     /** The books on other devices are shown, rather than folded away under their heading. */
     elsewhereOpen: boolean
   }
+  /** What to read next, at the top of the library (library/suggest.ts). */
+  suggestions: SuggestionOptions
   reader: ReaderPreferences
   readAloud: { rate: number; voice: string | null }
   /** Looking up words sends them to Wikimedia, so it asks first. */
@@ -67,6 +70,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   appearance: 'system',
   reduceTransparency: false,
   library: { layout: 'grid', sort: 'recent', tab: 'all', shelf: null, elsewhereOpen: false },
+  suggestions: { on: true, declined: {} },
   reader: {
     theme: 'paper',
     font: 'literata',
@@ -112,6 +116,7 @@ export function normalizePreferences(raw: unknown): Preferences {
   const d = DEFAULT_PREFERENCES
   const r = obj(raw)
   const lib = obj(r.library)
+  const suggestions = obj(r.suggestions)
   const reader = obj(r.reader)
   const aloud = obj(r.readAloud)
   return {
@@ -120,9 +125,19 @@ export function normalizePreferences(raw: unknown): Preferences {
     library: {
       layout: oneOf(lib.layout, ['grid', 'list'], d.library.layout),
       sort: oneOf(lib.sort, ['recent', 'title', 'author', 'series', 'added'], d.library.sort),
-      tab: oneOf(lib.tab, ['all', 'reading', 'toRead', 'finished'], d.library.tab),
+      tab: oneOf(lib.tab, ['all', 'reading', 'toRead', 'finished', 'setAside'], d.library.tab),
       shelf: typeof lib.shelf === 'string' ? lib.shelf : null,
       elsewhereOpen: bool(lib.elsewhereOpen, d.library.elsewhereOpen),
+    },
+    suggestions: {
+      on: bool(suggestions.on, d.suggestions.on),
+      // Those that may be suggested again are forgotten, so the list doesn't grow.
+      declined: Object.fromEntries(
+        Object.entries(obj(suggestions.declined)).filter(
+          (entry): entry is [string, number] =>
+            typeof entry[1] === 'number' && Date.now() - entry[1] < REST_MS,
+        ),
+      ),
     },
     reader: {
       theme: oneOf(reader.theme, ['system', 'paper', 'sepia', 'dusk', 'night'], d.reader.theme),
@@ -177,6 +192,7 @@ export const usePreferences = create<PreferencesState>((set, get) => ({
       ...current,
       ...patch,
       library: { ...current.library, ...patch.library },
+      suggestions: { ...current.suggestions, ...patch.suggestions },
       reader: { ...current.reader, ...patch.reader },
       readAloud: { ...current.readAloud, ...patch.readAloud },
     })

@@ -123,12 +123,111 @@
   margin-top: 28px;
 }
 
+/* Other suggestions, under the main one. */
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  flex-basis: 100%;
+  margin-top: -16px;
+}
+
+.othersLabel {
+  margin-right: 4px;
+  font-size: 14px;
+  color: var(--haze);
+}
+
+.other {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 300px;
+}
+
+.otherOpen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+}
+
+.otherText {
+  min-width: 0;
+}
+
+.otherText > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.otherText strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.otherDismiss {
+  width: 36px;
+  height: 36px;
+  color: var(--haze);
+}
+
+@media (hover: hover) {
+  .otherDismiss {
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+
+  .other:hover .otherDismiss,
+  .other:focus-within .otherDismiss {
+    opacity: 1;
+  }
+}
+
+.hideSuggestions {
+  height: 36px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 14px;
+  color: var(--haze);
+}
+
+.hideSuggestions:hover {
+  color: var(--ink);
+}
+
 .aside {
   display: flex;
   flex-direction: column;
   gap: 14px;
   flex: 0 1 400px;
   min-width: 280px;
+}
+
+/* With no book at the top, the cards sit side by side. */
+.asideAlone {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.asideAlone > .card {
+  flex: 1;
+  min-width: 0;
+}
+
+.asideAlone > .goal {
+  flex: 0 1 400px;
 }
 
 .card {
@@ -830,6 +929,13 @@
   .main {
     padding: 24px 24px 56px;
   }
+  .asideAlone {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .asideAlone > .goal {
+    flex: none;
+  }
   .row {
     grid-template-columns: auto minmax(0, 1fr) 44px;
   }
@@ -887,6 +993,8 @@
   .heroTitle {
     font-size: 26px;
     line-height: 1.12;
+    /* Clipping the lines that don't fit would cut the last one's descenders too. */
+    padding-bottom: 0.14em;
     display: -webkit-box;
     -webkit-line-clamp: 4;
     -webkit-box-orient: vertical;
@@ -922,6 +1030,33 @@
   .heroActions > button.heroInfo {
     flex: 0 0 auto;
     padding: 0;
+  }
+
+  .others {
+    grid-column: 1 / -1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-top: 24px;
+  }
+
+  .other {
+    max-width: none;
+  }
+
+  .otherOpen {
+    flex: 1;
+  }
+
+  .otherDismiss {
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
+  }
+
+  .hideSuggestions {
+    align-self: flex-start;
+    height: 44px;
   }
 
   .aside {

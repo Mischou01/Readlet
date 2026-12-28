@@ -65,12 +65,21 @@
   font-weight: 600;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 940px) {
   .brand span {
     display: none;
   }
   .header {
     padding-left: 20px;
+    /* Equal sides would leave too little for the buttons, which then cover the sections. */
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+  }
+  .nav {
+    justify-self: center;
+  }
+  .navItem {
+    padding: 0 12px;
   }
 }
 

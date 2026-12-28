@@ -86,8 +86,13 @@ export interface FreeBook {
   author: string | null
 }
 
-export type ReadingStatus = 'reading' | 'toRead' | 'finished'
-export const READING_STATUSES: readonly ReadingStatus[] = ['reading', 'toRead', 'finished']
+export type ReadingStatus = 'reading' | 'toRead' | 'finished' | 'setAside'
+export const READING_STATUSES: readonly ReadingStatus[] = [
+  'reading',
+  'toRead',
+  'finished',
+  'setAside',
+]
 
 export type HighlightColor = 'butter' | 'peach' | 'mint' | 'sky' | 'lilac'
 export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
@@ -131,12 +136,24 @@ export interface Annotation {
   deleted?: boolean
 }
 
+/** One time a book was read, or is being read (src-tauri/src/store/readings.rs). */
+export interface Reading {
+  id: string
+  /** Missing when it isn't known. */
+  startedAt?: number | null
+  finished: boolean
+  finishedAt?: number | null
+  deleted?: boolean
+}
+
 /** A book's reading data, merged across devices. */
 export interface BookRecord {
   fingerprint: string
   progress: Progress | null
   status: Stamped<string> | null
   annotations: Annotation[]
+  /** Oldest first, a reading in progress last. Absent if there are none. */
+  readings?: Reading[]
   /** Details the reader edited, by field; a null value leaves the field blank. */
   details?: Record<string, Stamped<unknown>>
   /** When the details were last reset to the book's own. */

@@ -14,6 +14,8 @@ import { bookTitle } from '../lib/text'
 import { isBackGesture, useOnHide, usePhoneLayout, useTouchScreen } from '../lib/platform'
 import { handleWindowShortcut, isTypingTarget } from '../lib/window'
 import type { Annotation, BookRecord, HighlightColor } from '../lib/types'
+import { applyChange, removeHighlight, saveNote, updateHighlight } from '../highlights/edit'
+import { NoteDialog } from '../highlights/NoteDialog'
 import { FINISHED_FRACTION, liveAnnotations, statusOf } from '../library/model'
 import { useApp } from '../state/app'
 import { useLibrary } from '../state/library'
@@ -48,7 +50,6 @@ import {
   BookmarkNameDialog,
   FootnotePopover,
   HighlightBar,
-  NoteDialog,
   NotePreview,
   SelectionBar,
 } from './ReaderPopovers'
@@ -73,6 +74,9 @@ import { useReadingSession } from './useReadingSession'
 const FOLIATE_BYTES_PER_MINUTE = 1600
 /** foliate-js measures locations in units of this many bytes. */
 const BYTES_PER_LOCATION = 1500
+/** Turning this many pages before this point in a finished book looks like reading it again. */
+const REREAD_TURNS = 5
+const REREAD_FRACTION = 0.15
 const CHROME_HIDE_MS = 2000
 const PROGRESS_SAVE_MS = 1200
 const MARGIN_WIDTHS = { narrow: 760, medium: 640, wide: 540 } as const
@@ -266,6 +270,23 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   }, [fingerprint, putRecord])
   const saveProgressSoon = useDebouncedCallback(() => void saveProgress(), PROGRESS_SAVE_MS)
 
+  /** The place last reached here, saved already or not. */
+  const lastProgress = useRef<typeof pendingProgress.current>(null)
+  /** Pages turned near the beginning of a book that's finished. */
+  const rereadTurns = useRef(0)
+  /** Starts another reading of a finished book, from where the reader is. */
+  const startReread = useCallback(async () => {
+    try {
+      await useLibrary.getState().setStatus(fingerprint, 'reading')
+    } catch (e) {
+      showError(toAppError(e).message)
+      return
+    }
+    // Places from before the reread belong to the last one, so this one is saved again.
+    pendingProgress.current = lastProgress.current
+    await saveProgress()
+  }, [fingerprint, saveProgress])
+
   /** The way back after a jump (see markJump), and the page last shown, to tell turns apart. */
   const [jump, setJump] = useState<JumpBack>(NO_JUMP)
   const lastPage = useRef<string | undefined>(undefined)
@@ -296,6 +317,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
       const label = chapterLabel(tocRef.current, loc.tocItem)
       if (loc.cfi && moved) {
         pendingProgress.current = { cfi: loc.cfi, fraction: loc.fraction, label }
+        lastProgress.current = pendingProgress.current
         saveProgressSoon()
       }
       const bookBytes = (loc.location?.total ?? 0) * BYTES_PER_LOCATION
@@ -319,6 +341,22 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
         statusChecked.current = true
         void useLibrary.getState().setStatus(fingerprint, 'reading')
       }
+      // Reading on takes up a book that was set aside; a look inside doesn't.
+      if (turned && status === 'setAside') {
+        void useLibrary.getState().setStatus(fingerprint, 'reading')
+      }
+      // A finished book that's read from its beginning may be for another go, or for looking
+      // something up: only the reader knows.
+      if (turned && status === 'finished' && loc.fraction < REREAD_FRACTION) {
+        rereadTurns.current += 1
+        if (rereadTurns.current === REREAD_TURNS) {
+          useToasts.getState().show({
+            message: 'Reading this again?',
+            durationMs: 12_000,
+            action: { label: 'Read again', run: () => void startReread() },
+          })
+        }
+      }
       if (moved && loc.fraction >= FINISHED_FRACTION && status !== 'finished') {
         void useLibrary
           .getState()
@@ -328,13 +366,13 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
               message: 'Marked as finished',
               action: {
                 label: 'Undo',
-                run: () => void useLibrary.getState().setStatus(fingerprint, 'reading'),
+                run: () => void useLibrary.getState().reopen(fingerprint),
               },
             }),
           )
       }
     },
-    [fingerprint, saveProgressSoon, session, paceRelocated, recordRef],
+    [fingerprint, saveProgressSoon, session, paceRelocated, recordRef, startReread],
   )
 
   const locationRef = useLatest(location)
@@ -507,20 +545,6 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   }
   useEffect(() => () => clearTimeout(noteHoverTimer.current), [])
 
-  /** Saves an annotation change; false if it failed (the reader has been told). */
-  const apply = useCallback(
-    async (change: Promise<BookRecord>): Promise<boolean> => {
-      try {
-        putRecord(await change)
-        return true
-      } catch (e) {
-        showError(toAppError(e).message)
-        return false
-      }
-    },
-    [putRecord],
-  )
-
   /** Highlights the selection; with a note, the highlight is there for the note (`fromNote`). */
   const addHighlight = async (
     sel: SelectionInfo,
@@ -559,52 +583,20 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
       swatch: HIGHLIGHTS[color].hex,
       action: {
         label: 'Undo',
-        run: () => void apply(api.deleteAnnotation(fingerprint, created.id)),
+        run: () => void applyChange(api.deleteAnnotation(fingerprint, created.id)),
       },
     })
   }
 
-  /** Saves a highlight again, with `patch` applied (an empty note removes the note). */
-  const updateHighlight = (
-    annotation: Annotation,
-    patch: Partial<Pick<Annotation, 'color' | 'note' | 'fromNote'>> = {},
-  ) => {
-    const updated = { ...annotation, ...patch }
-    return apply(
-      api.putAnnotation(fingerprint, {
-        id: updated.id,
-        kind: 'highlight',
-        cfi: updated.cfi,
-        text: updated.text,
-        color: updated.color,
-        note: updated.note,
-        fromNote: updated.fromNote || undefined,
-        chapter: updated.chapter,
-        fraction: updated.fraction,
-      }),
-    )
-  }
-
-  const removeHighlight = async (annotation: Annotation, message = 'Highlight removed') => {
-    if (!(await apply(api.deleteAnnotation(fingerprint, annotation.id)))) return
-    useToasts.getState().show({
-      message,
-      action: { label: 'Undo', run: () => void updateHighlight(annotation) },
-    })
-  }
-
   /** Saves a note from the note dialog, on a new highlight or an existing one. */
-  const saveNote = (target: NonNullable<typeof noteFor>, note: string) => {
+  const saveNoteFor = (target: NonNullable<typeof noteFor>, note: string) => {
     const { annotation } = target
     if (!annotation) {
       // An empty new note adds nothing, not a bare highlight.
       if (note && selection) void addHighlight(selection, 'butter', note)
       return
     }
-    if (note === (annotation.note ?? '')) return
-    // A highlight that was only there for its note goes with it.
-    if (!note && annotation.fromNote) void removeHighlight(annotation, 'Note removed')
-    else void updateHighlight(annotation, { note })
+    saveNote(fingerprint, annotation, note)
   }
 
   const pageBookmarks = useMemo(
@@ -641,7 +633,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   const putBookmark = (
     b: Pick<Annotation, 'id' | 'cfi' | 'text' | 'name' | 'chapter' | 'fraction'>,
   ) =>
-    apply(
+    applyChange(
       api.putAnnotation(fingerprint, {
         id: b.id,
         kind: 'bookmark',
@@ -655,7 +647,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
 
   /** Removes bookmarks; a named one can be brought back, since its name was typed in. */
   const removeBookmarks = async (list: Annotation[]) => {
-    for (const b of list) await apply(api.deleteAnnotation(fingerprint, b.id))
+    for (const b of list) await applyChange(api.deleteAnnotation(fingerprint, b.id))
     const named = list.filter((b) => b.name)
     if (!named.length) return
     useToasts.getState().show({
@@ -1180,7 +1172,10 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
           annotation={activeHighlight.annotation}
           onColor={(color) => {
             // Picking a colour makes it a highlight in its own right, kept if the note goes.
-            void updateHighlight(activeHighlight.annotation, { color, fromNote: false })
+            void updateHighlight(fingerprint, activeHighlight.annotation, {
+              color,
+              fromNote: false,
+            })
             setActiveHighlight(null)
           }}
           onNote={() => {
@@ -1196,7 +1191,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
             setActiveHighlight(null)
           }}
           onDelete={() => {
-            void removeHighlight(activeHighlight.annotation)
+            void removeHighlight(fingerprint, activeHighlight.annotation)
             setActiveHighlight(null)
           }}
           onClose={() => setActiveHighlight(null)}
@@ -1219,7 +1214,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
           onSave={(note) => {
             const target = noteFor
             setNoteFor(null)
-            saveNote(target, note)
+            saveNoteFor(target, note)
           }}
         />
       )}

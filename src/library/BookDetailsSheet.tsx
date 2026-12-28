@@ -1,4 +1,12 @@
-import { CloudDownload, FolderOpen, Highlighter, PencilLine, Play, Trash2 } from 'lucide-react'
+import {
+  BookOpen,
+  CloudDownload,
+  FolderOpen,
+  Highlighter,
+  PencilLine,
+  Play,
+  Trash2,
+} from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { Button, IconButton } from '../components/Button'
 import { Cover } from '../components/Cover'
@@ -18,15 +26,18 @@ import {
 } from '../lib/format'
 import { isAndroid } from '../lib/platform'
 import { htmlToParagraphs } from '../lib/text'
-import type { ReadingStatus } from '../lib/types'
+import type { Reading } from '../lib/types'
 import { useApp } from '../state/app'
 import { useLibraryBook } from '../state/library'
 import { usePreferences } from '../state/preferences'
 import { deliveryHint, getBook, stopGetting, useDelivery } from '../state/wanted'
-import { openBook, revealBook } from './actions'
+import { openBook, readAgain, revealBook } from './actions'
+import { STATUS_LABELS } from './bookMenus'
 import styles from './details.module.css'
 import { EditDetails } from './EditDetailsForm'
 import { seriesAnchor, type LibraryBook } from './model'
+import { ReadingDialog } from './ReadingDialog'
+import { describeReading } from './readings'
 
 /** Shows the library sorted by series, scrolled to this one. */
 function showSeries(series: string) {
@@ -37,14 +48,6 @@ function showSeries(series: string) {
       .getElementById(seriesAnchor(series))
       ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
   )
-}
-
-/** Shown as a line rather than a control: changing it from here reshuffled the library behind
- * the sheet, and it looked like the library's tabs. The book's menu has "Mark as". */
-const STATUS_LABELS: Record<ReadingStatus, string> = {
-  toRead: 'To read',
-  reading: 'Reading',
-  finished: 'Finished',
 }
 
 /** Where a book only other devices have is, and getting it from there. */
@@ -89,6 +92,8 @@ export function BookDetailsSheet({ fingerprint }: { fingerprint: string }) {
   // Opened to edit, the sheet closes when the edit is done: there was no "About" page before it.
   const [editedOnly] = useState(() => useApp.getState().editingDetails)
   const [editing, setEditing] = useState(editedOnly)
+  /** The reading whose dates are being changed. */
+  const [dating, setDating] = useState<Reading | 'new' | null>(null)
   const description = book?.entry.description
   const paragraphs = useMemo(
     () => (description ? htmlToParagraphs(description) : []),
@@ -99,6 +104,7 @@ export function BookDetailsSheet({ fingerprint }: { fingerprint: string }) {
   const { entry } = book
   const authors = formatAuthors(book.authors)
   const started = book.fraction > 0
+  const finished = book.status === 'finished'
   const long = paragraphs.join(' ').length > FOLDED_LENGTH
   const folded = long && !unfolded
   const identifier = entry.identifier ? formatIdentifier(entry.identifier) : null
@@ -192,10 +198,22 @@ export function BookDetailsSheet({ fingerprint }: { fingerprint: string }) {
             variant="primary"
             size="small"
             icon={<Play size={16} fill="currentColor" aria-hidden="true" />}
-            onClick={() => openBook(book, { from: cover.current })}
+            onClick={() => {
+              if (finished) void readAgain(book, { from: cover.current })
+              else openBook(book, { from: cover.current })
+            }}
           >
-            {started ? 'Resume' : 'Start reading'}
+            {finished ? 'Read again' : started ? 'Resume' : 'Start reading'}
           </Button>
+          {finished && (
+            <Button
+              size="small"
+              icon={<BookOpen size={16} strokeWidth={1.8} aria-hidden="true" />}
+              onClick={() => openBook(book, { from: cover.current })}
+            >
+              Open
+            </Button>
+          )}
           {book.highlights.length > 0 && (
             <Button
               size="small"
@@ -211,11 +229,10 @@ export function BookDetailsSheet({ fingerprint }: { fingerprint: string }) {
       )}
 
       <section className={styles.section} aria-label="Reading">
-        <p className={styles.status}>
-          {STATUS_LABELS[book.status]}
-          {book.status === 'finished' && book.statusAt ? ` · ${formatDay(book.statusAt)}` : ''}
-        </p>
-        {started && book.status !== 'finished' && (
+        {/* A line rather than a control: changing it from here reshuffled the library behind the
+            sheet, and it looked like the library's tabs. The book's menu has "Mark as". */}
+        <p className={styles.status}>{STATUS_LABELS[book.status]}</p>
+        {started && !finished && (
           <div className={styles.progress}>
             <ProgressBar
               value={book.fraction}
@@ -229,6 +246,25 @@ export function BookDetailsSheet({ fingerprint }: { fingerprint: string }) {
             </span>
           </div>
         )}
+        {book.readings.length > 0 && (
+          <ul className={styles.readings}>
+            {book.readings.map((r) => (
+              <li key={r.id}>
+                <span>{describeReading(r)}</span>
+                <IconButton
+                  label={`Change dates: ${describeReading(r)}`}
+                  title="Change dates"
+                  onClick={() => setDating(r)}
+                >
+                  <PencilLine size={15} strokeWidth={1.8} aria-hidden="true" />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button type="button" className={styles.more} onClick={() => setDating('new')}>
+          Add a past reading
+        </button>
       </section>
 
       {paragraphs.length > 0 && (
@@ -281,6 +317,13 @@ export function BookDetailsSheet({ fingerprint }: { fingerprint: string }) {
             Delete…
           </Button>
         </div>
+      )}
+      {dating && (
+        <ReadingDialog
+          fingerprint={book.fingerprint}
+          reading={dating === 'new' ? null : dating}
+          onClose={() => setDating(null)}
+        />
       )}
     </Sheet>
   )

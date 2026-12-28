@@ -3,15 +3,18 @@
 
 import { formatList } from '../lib/format'
 import { authorSortKey, bookAuthors, bookTitle, matchesQuery, titleSortKey } from '../lib/text'
-import type {
-  Annotation,
-  BookEntry,
-  BookRecord,
-  ElsewhereBook,
-  ReadingStatus,
-  Shelf,
+import {
+  READING_STATUSES,
+  type Annotation,
+  type BookEntry,
+  type BookRecord,
+  type ElsewhereBook,
+  type Reading,
+  type ReadingStatus,
+  type Shelf,
 } from '../lib/types'
 import type { LibrarySort, LibraryTab } from '../state/preferences'
+import { lastFinishedAt, liveReadings } from './readings'
 
 export interface LibraryBook {
   entry: BookEntry
@@ -24,8 +27,12 @@ export interface LibraryBook {
   fraction: number
   /** When it was last read on any device (0 if never). */
   lastReadAt: number
-  /** When the status last changed (e.g. when it was finished). */
+  /** When the status last changed. */
   statusAt: number
+  /** Each time it was read, oldest first. */
+  readings: Reading[]
+  /** When it was last finished (0 if never, or if that isn't known). */
+  finishedAt: number
   highlights: Annotation[]
   /** Only on other devices (named here): there's no file to open on this one. */
   elsewhere?: string[]
@@ -35,8 +42,8 @@ export interface LibraryBook {
 export const FINISHED_FRACTION = 0.995
 
 export function statusOf(record: BookRecord | null): ReadingStatus {
-  const explicit = record?.status?.value
-  if (explicit === 'reading' || explicit === 'toRead' || explicit === 'finished') return explicit
+  const explicit = READING_STATUSES.find((s) => s === record?.status?.value)
+  if (explicit) return explicit
   return (record?.progress?.fraction ?? 0) > 0 ? 'reading' : 'toRead'
 }
 
@@ -45,6 +52,7 @@ export function liveAnnotations(record: BookRecord | null, kind: string): Annota
 }
 
 export function toLibraryBook(entry: BookEntry, record: BookRecord | null): LibraryBook {
+  const readings = liveReadings(record)
   return {
     entry,
     record,
@@ -55,6 +63,8 @@ export function toLibraryBook(entry: BookEntry, record: BookRecord | null): Libr
     fraction: record?.progress?.fraction ?? 0,
     lastReadAt: record?.progress?.updatedAt ?? 0,
     statusAt: record?.status?.updatedAt ?? 0,
+    readings,
+    finishedAt: lastFinishedAt(readings),
     highlights: liveAnnotations(record, 'highlight'),
   }
 }
@@ -100,6 +110,11 @@ export function seriesKey(series: string | null): string {
   return titleSortKey((series ?? '').replace(/\s+/g, ' ').trim()).toLocaleLowerCase()
 }
 
+/** When it was last read, or marked as being read, say. */
+export function lastActiveAt(book: LibraryBook): number {
+  return Math.max(book.lastReadAt, book.statusAt)
+}
+
 /** Finished books sink below the rest when sorting by recent reading: they're done with. */
 const finishedLast = (a: LibraryBook, b: LibraryBook) =>
   Number(a.status === 'finished') - Number(b.status === 'finished')
@@ -111,7 +126,7 @@ export function sortBooks(books: LibraryBook[], sort: LibrarySort): LibraryBook[
       return sorted.sort(
         (a, b) =>
           finishedLast(a, b) ||
-          Math.max(b.lastReadAt, b.statusAt) - Math.max(a.lastReadAt, a.statusAt) ||
+          lastActiveAt(b) - lastActiveAt(a) ||
           b.entry.addedAt - a.entry.addedAt ||
           byTitle(a, b),
       )
@@ -212,7 +227,7 @@ export function pickCurrentBook(books: LibraryBook[]): LibraryBook | null {
   let best: LibraryBook | null = null
   for (const book of books) {
     if (book.status !== 'reading' || book.entry.drm) continue
-    if (!best || book.lastReadAt > best.lastReadAt) best = book
+    if (!best || lastActiveAt(book) > lastActiveAt(best)) best = book
   }
   return best
 }

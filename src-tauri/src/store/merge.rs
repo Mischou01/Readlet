@@ -4,6 +4,7 @@
 //! - edited details: the newest edit of each field wins, and a reset drops the edits before it
 //! - annotations and shelves: the union by id; the newest version of each wins; deletions are
 //!   tombstones, so they win over older versions too
+//! - readings: likewise, then made to agree with the status (`readings::settle`)
 //! - sessions: concatenated, deduplicated by id
 //! - yearly goals: the newest wins; all of them together make the history
 //!
@@ -15,11 +16,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde_json::Value;
 
-use super::model::{Annotation, BookRecord, Profile, Session, Shelf, Stamped};
+use super::model::{Annotation, BookRecord, Profile, Reading, Session, Shelf, Stamped};
+use super::readings;
 
 pub fn merge_books(fingerprint: &str, records: impl IntoIterator<Item = BookRecord>) -> BookRecord {
     let mut merged = BookRecord::new(fingerprint);
     let mut annotations: HashMap<String, Annotation> = HashMap::new();
+    let mut read: HashMap<String, Reading> = HashMap::new();
     let mut details: BTreeMap<String, Stamped<Value>> = BTreeMap::new();
     for record in records {
         merged.progress = newest(
@@ -38,6 +41,14 @@ pub fn merge_books(fingerprint: &str, records: impl IntoIterator<Item = BookReco
             let current = details.remove(&field);
             if let Some(newest) = newest_stamped(current, Some(edit), content_cmp) {
                 details.insert(field, newest);
+            }
+        }
+        for reading in record.readings {
+            match read.get(&reading.id) {
+                Some(existing) if !reading_is_newer(&reading, existing) => {}
+                _ => {
+                    read.insert(reading.id.clone(), reading);
+                }
             }
         }
         for annotation in record.annotations {
@@ -59,7 +70,18 @@ pub fn merge_books(fingerprint: &str, records: impl IntoIterator<Item = BookReco
     let reset_at = merged.details_reset_at.unwrap_or(i64::MIN);
     details.retain(|_, edit| edit.updated_at > reset_at);
     merged.details = details;
+    merged.readings = read.into_values().collect();
+    readings::settle(&mut merged);
     merged
+}
+
+fn reading_is_newer(candidate: &Reading, existing: &Reading) -> bool {
+    candidate
+        .updated_at
+        .cmp(&existing.updated_at)
+        .then_with(|| candidate.deleted.cmp(&existing.deleted))
+        .then_with(|| content_cmp(candidate, existing))
+        == Ordering::Greater
 }
 
 fn annotation_is_newer(candidate: &Annotation, existing: &Annotation) -> bool {

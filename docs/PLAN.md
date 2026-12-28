@@ -24,6 +24,7 @@ This is the living plan. Update **Status** and the **Decisions log** whenever ei
 | Sync (2026-10-25) | **kDrive done**: reading data through a kDrive folder with a personal API token in the system keyring; Google Drive next |
 | Library and reading extras (2026-10-24) | **done**: book details, deleting books, series grouping, zoom and view lock for PDFs and comics (§6, D23–D26). Checked in Chromium at desktop and phone sizes with a mocked core; not yet on a phone or in WebKitGTK |
 | 0.1.2 (2026-12-21) | **done**: PDFs can be searched, read aloud to the end and shown dark; swipes and the wheel turn their pages; scrolled text goes on past a chapter's end; highlights move to a new edition; opening a book no longer hides another device's place (D28–D31). Checked in Chromium at desktop and phone sizes with a mocked core; not yet on a phone or in WebKitGTK |
+| 0.1.3 (2026-12-28) | **done, not released**: reading history and rereads, “Set aside”, suggestions of what to read next, changing highlights and notes from the Highlights page (D34–D36). Checked in Chromium at desktop and phone sizes with the real store behind it; not yet on a phone or in WebKitGTK |
 
 Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 
@@ -37,9 +38,9 @@ Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 - Book security, with an adversarial EPUB: scripts, inline handlers, forms, frames and remote
   images are all blocked
 
-Automated: 145 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
+Automated: 156 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
 its merge rules, sync, `book://`, the SSIP client, the Android events, the aura, covers, settings
-and command validation) and 181 Vitest tests (library model and series, highlights and Markdown
+and command validation) and 192 Vitest tests (library model and series, highlights and Markdown
 export, stats, resurfacing, TOC labels, CSP, zoom, selections, jumps, widgets, formatting).
 CI runs both on every push.
 
@@ -123,7 +124,7 @@ Non-goals:
   …
   .readlet/
     devices/<device-id>/
-      books/<fingerprint>.json     progress, bookmarks, highlights, notes, status
+      books/<fingerprint>.json     progress, bookmarks, highlights, notes, status, readings
       shelves.json
       sessions/2026.jsonl          append-only reading sessions
       resurfaced.jsonl             which highlights were shown, and when
@@ -133,7 +134,7 @@ Non-goals:
 - Each device writes only its own `devices/<id>/` folder, so a sync tool never sees two machines
   editing the same file. Readlet merges everything on load:
   - progress: the newest `updatedAt` wins
-  - highlights, notes, bookmarks and shelves: the union by id; the newest version of each wins; deletions are kept as tombstones
+  - highlights, notes, bookmarks, readings and shelves: the union by id; the newest version of each wins; deletions are kept as tombstones
   - sessions: concatenated
   - goals: the newest wins; replaced yearly goals are kept in `goalHistory`
 - A highlight is stored as an EPUB CFI (from foliate-js) plus its text. If a book is replaced by a
@@ -263,7 +264,11 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 - Grid and list views
 - A "continue reading" hero
 - Search by title or author, and sorting
-- Statuses: reading, to read, finished
+- Statuses: reading, to read, finished, set aside
+- Reading history: when a book was started and finished, each time it was read. The dates can be
+  changed and past readings added; “Read again” starts from the first page (D34)
+- Suggestions when no book is being read: the next in a series, a book to get back to, the newest,
+  one set aside, one to read again. Each can be turned down, or all of them turned off (D36)
 - Shelves and series grouping: sorting by series puts each series under its name, in reading
   order, and the books in none under "Not in a series"
 - Books only other devices have, marked with where they are: among the others on a shelf and in a
@@ -381,6 +386,9 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D31 | Search, read-aloud and matching use a document built from a PDF page's text rather than the drawn page, which comes and goes. It has the same elements, so positions (CFIs) fit both | 2026-12-21 |
 | D32 | “Get this book” brings a book over from another device through kDrive, one at a time and only when asked for; books still don't sync by themselves. The device asking lists it in its `wanted.json`; one that has the file puts it in `<device>/parcels/` in the cloud folder, and clears it once nobody wants it. Requests lapse after 30 days | User, 2026-12-24 |
 | D33 | Dictionaries are Readlet's own files, built from Open English WordNet (in the app) and Wiktionary (English and German, downloaded from this repository's releases), instead of StarDict files: the ready-made German one lacks common words, and they're several times the size | User asked for built-in plus downloads, 2026-12-24 |
+| D34 | A book keeps a list of readings, so a reread leaves earlier dates alone and counts toward the goal of its own year. The status still says where the book is now; readings are kept in step with it in `store/readings.rs`, which also works them out for files from before 0.1.3. Progress from before a reread began is ignored rather than erased | User, 2026-12-28 |
+| D35 | A book that's set aside keeps its place, and reading on takes it up again. Setting a reread aside puts the book back under Finished. Opening a finished book changes nothing; after five page turns near its beginning, Readlet asks once whether it's being read again | User, 2026-12-28 |
+| D36 | A book not read for 30 days is suggested rather than shown as being read. One turned down or set aside rests for 90 days, and a finished one is suggested after 180. Turning suggestions off lasts until they're turned on in Settings; “Continue reading” isn't a suggestion and stays | User, 2026-12-28 |
 
 ## 10. Open questions
 
@@ -389,8 +397,12 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 3. How to integrate Piper (an M6 spike): libpiper via FFI, a bundled `piper` binary, or piper-rs.
    Piper moved to [OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0) after
    rhasspy/piper was archived in October 2025. In the meantime, Readlet uses whatever Speech
-   Dispatcher's output module provides, so a Piper module configured there should work as is
+   Dispatcher's output module provides, so a Piper module configured there should speak, but
+   probably without sentence sync: Speech Dispatcher's generic modules strip the SSML marks
    (not yet tried).
+   Looked at again on 2026-12-28 and left for its own release: the `sherpa-onnx` crate runs both
+   Piper and Kokoro voices, on Linux and Android. Kokoro sounds more natural but has no German.
+   To find out first: speed on a phone, the size it adds, and whether it builds for Android.
 4. ~~PDF?~~ Yes, labelled experimental (D13).
 5. ~~Android?~~ Yes, via Tauri 2 (D17–D22, §12).
 6. ~~In-app sync?~~ Yes: kDrive through its API first, Google Drive next. Each device uploads its

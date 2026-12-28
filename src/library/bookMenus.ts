@@ -5,10 +5,10 @@
 import type { MenuEntry } from '../components/Menu'
 import { pluralize } from '../lib/format'
 import { isAndroid } from '../lib/platform'
-import type { ReadingStatus, Shelf } from '../lib/types'
+import { READING_STATUSES, type ReadingStatus, type Shelf } from '../lib/types'
 import { useApp } from '../state/app'
 import { currentDelivery, getBook, stopGetting } from '../state/wanted'
-import { openBook, revealBook } from './actions'
+import { openBook, readAgain, revealBook } from './actions'
 import type { LibraryBook } from './model'
 import { setStatusOf, shelfHasAll, toggleShelf } from './shelves'
 
@@ -16,6 +16,7 @@ export const STATUS_LABELS: Record<ReadingStatus, string> = {
   reading: 'Reading',
   toRead: 'To read',
   finished: 'Finished',
+  setAside: 'Set aside',
 }
 
 export interface BookMenuContext {
@@ -42,7 +43,7 @@ function commonStatus(fingerprints: string[], books: LibraryBook[]): ReadingStat
 
 export function statusItems(fingerprints: string[], ctx: BookMenuContext): MenuEntry[] {
   const status = commonStatus(fingerprints, ctx.books)
-  return (['reading', 'toRead', 'finished'] as const).map((s) => ({
+  return READING_STATUSES.map((s) => ({
     id: s,
     label: STATUS_LABELS[s],
     checked: status === s,
@@ -113,6 +114,9 @@ export function moreItems(fingerprints: string[], ctx: BookMenuContext): MenuEnt
   }
   return [
     { id: 'open', label: 'Open', onSelect: then(() => openBook(book)) },
+    ...(book.status === 'finished' && !book.entry.drm
+      ? [{ id: 'again', label: 'Read again', onSelect: then(() => void readAgain(book)) }]
+      : []),
     {
       id: 'details',
       label: 'About this book',

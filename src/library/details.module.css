@@ -101,6 +101,29 @@
   flex: 1;
 }
 
+/* When it was read, with a button each to change the dates. */
+.readings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.readings li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.readings button {
+  width: 40px;
+  height: 40px;
+  margin-right: -10px;
+  color: var(--haze);
+}
+
 .description {
   display: flex;
   flex-direction: column;

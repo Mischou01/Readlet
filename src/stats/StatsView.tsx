@@ -9,8 +9,9 @@ import { dayKey, formatMinutes, pluralize } from '../lib/format'
 import { useToday } from '../lib/hooks'
 import type { Session, YearlyGoal } from '../lib/types'
 import type { LibraryBook } from '../library/model'
+import { finishedInYear } from '../library/readings'
 import { useApp } from '../state/app'
-import { useAllBooks } from '../state/library'
+import { useAllBooks, useLibrary } from '../state/library'
 import { useDailyGoal, useStats, useYearlyGoal } from '../state/stats'
 import { useAuraFor, useColorScheme, type ColorScheme } from '../theme/aura'
 import { GoalDialog } from './GoalDialog'
@@ -95,9 +96,9 @@ export function StatsView() {
       calendar: yearCalendar(totals, year, today),
     }
   }, [sessions, year, today])
-  const finished = books.filter(
-    (b) => b.status === 'finished' && new Date(b.statusAt).getFullYear() === year,
-  ).length
+  // From the reading data rather than the books: one deleted since was read all the same.
+  const records = useLibrary((s) => s.records)
+  const finished = useMemo(() => finishedInYear(Object.values(records), year), [records, year])
 
   /** The book the calendar highlights; defaults to the one read most recently. */
   const [picked, setPicked] = useState<string | 'all' | null>(null)

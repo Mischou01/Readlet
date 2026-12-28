@@ -191,3 +191,14 @@ export async function deleteBooks(fingerprints: string[]): Promise<boolean> {
     .show({ message: isAndroid ? `Deleted ${what}` : `Moved ${what} to the trash` })
   return true
 }
+
+/** Starts a finished book over, keeping when it was read before. */
+export async function readAgain(book: LibraryBook, options: { from?: Element | null } = {}) {
+  try {
+    await useLibrary.getState().setStatus(book.fingerprint, 'reading')
+  } catch (e) {
+    showError(toAppError(e).message)
+    return
+  }
+  openBook(book, options)
+}

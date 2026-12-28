@@ -309,7 +309,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 4px 12px;
   margin-top: 10px;
   font-size: 13.5px;
   color: var(--haze);
@@ -343,6 +343,31 @@
   height: 36px;
   margin: -4px 0;
   color: var(--ink);
+}
+
+/* As the icon buttons beside it. */
+.more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: -4px 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+}
+
+.more:hover {
+  background: var(--hover);
+}
+
+.menuSwatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
 }
 
 .empty {
@@ -439,6 +464,15 @@
 
   .groupTitle {
     font-size: 21px;
+  }
+
+  /* What can be done with a highlight gets a line of its own. */
+  .meta .spacer {
+    flex-basis: 100%;
+  }
+
+  .meta .link {
+    margin-left: -12px;
   }
 
   .items {

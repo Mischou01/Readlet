@@ -37,6 +37,8 @@
   font-family: var(--font-reading);
   font-size: max(9px, 10.5cqi);
   line-height: 1.15;
+  /* So the last line's descenders aren't clipped. */
+  padding-bottom: 0.15em;
   font-weight: 600;
   color: #2e2a3b;
   overflow: hidden;

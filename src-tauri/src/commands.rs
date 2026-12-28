@@ -23,10 +23,10 @@ use crate::lookup::{self, Candidate, FoundDetails};
 use crate::settings::clean_device_name;
 use crate::state::{AppState, events};
 use crate::store::model::{
-    self, Annotation, BookRecord, COVER_FIELD, Profile, Progress, Resurfaced, Session, Shelf,
-    Stamped, YearlyGoal,
+    self, Annotation, BookRecord, COVER_FIELD, Profile, Progress, Reading, Resurfaced, Session,
+    Shelf, Stamped, YearlyGoal,
 };
-use crate::store::{DevicePosition, Store};
+use crate::store::{DevicePosition, Store, readings};
 use crate::sync::{SyncStatus, WantedBook, parcels};
 
 /// Runs blocking work on the blocking thread pool.
@@ -718,7 +718,9 @@ pub async fn set_progress(
     model::validate_fraction(progress.fraction)?;
     blocking(&app, move |state| {
         let store = &state.library()?.store;
-        let previous = store.book(&fingerprint).progress.map(|p| p.updated_at);
+        let book = store.book(&fingerprint);
+        // Later than the start of a reread too, or it would pass for the earlier reading's.
+        let previous = readings::restarted_at(&book).max(book.progress.map(|p| p.updated_at));
         store.update_book(&fingerprint, |record| {
             record.progress = Some(Progress {
                 cfi: progress.cfi,
@@ -738,14 +740,92 @@ pub async fn set_status(app: AppHandle, fingerprint: String, status: String) -> 
     model::validate_status(&status)?;
     blocking(&app, move |state| {
         let store = &state.library()?.store;
-        let previous = store.book(&fingerprint).status.map(|s| s.updated_at);
-        store.update_book(&fingerprint, |record| {
-            record.status = Some(Stamped {
-                value: status,
-                updated_at: stamp_after(previous),
-            });
-            Ok(())
-        })
+        let book = store.book(&fingerprint);
+        let first_read = |since: i64| {
+            store
+                .sessions(since)
+                .into_iter()
+                .filter(|s| s.book == fingerprint && s.start > since)
+                .map(|s| s.start)
+                .min()
+        };
+        let id = uuid::Uuid::new_v4().to_string();
+        match readings::set_status(&book, &status, reading_stamp(&book), &id, first_read) {
+            Some(changed) => store.save_readings(&fingerprint, changed),
+            None => Ok(book),
+        }
+    })
+    .await
+}
+
+/// A timestamp after everything a book's status and readings have to win over.
+fn reading_stamp(book: &BookRecord) -> i64 {
+    let status = book.status.as_ref().map(|s| s.updated_at);
+    let progress = book.progress.as_ref().map(|p| p.updated_at);
+    let readings = book.readings.iter().map(|r| r.updated_at).max();
+    stamp_after(status.max(progress).max(readings))
+}
+
+/// Undoes finishing a book: it's being read again, and that finish is gone.
+#[tauri::command]
+pub async fn reopen_book(app: AppHandle, fingerprint: String) -> Result<BookRecord> {
+    check_fingerprint(&fingerprint)?;
+    blocking(&app, move |state| {
+        let store = &state.library()?.store;
+        let book = store.book(&fingerprint);
+        match readings::reopen(&book, reading_stamp(&book)) {
+            Some(changed) => store.save_readings(&fingerprint, changed),
+            None => Ok(book),
+        }
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingInput {
+    id: String,
+    started_at: Option<i64>,
+    finished_at: Option<i64>,
+    #[serde(default)]
+    deleted: bool,
+}
+
+/// Changes a reading's dates, adds a past reading (with a new id) or deletes one.
+#[tauri::command]
+pub async fn put_reading(
+    app: AppHandle,
+    fingerprint: String,
+    reading: ReadingInput,
+) -> Result<BookRecord> {
+    check_fingerprint(&fingerprint)?;
+    model::validate_id(&reading.id)?;
+    if let (Some(start), Some(finish)) = (reading.started_at, reading.finished_at)
+        && start > finish
+    {
+        return Err(Error::invalid(
+            "a book can't be finished before it's started",
+        ));
+    }
+    blocking(&app, move |state| {
+        let store = &state.library()?.store;
+        let mut book = store.book(&fingerprint);
+        let at = reading_stamp(&book);
+        let existing = book.readings.iter().position(|r| r.id == reading.id);
+        let mut changed = match existing {
+            Some(i) => book.readings.remove(i),
+            None => Reading {
+                finished: true,
+                ..Reading::new(&reading.id)
+            },
+        };
+        changed.started_at = reading.started_at;
+        // One in progress is finished by its status.
+        changed.finished_at = reading.finished_at.filter(|_| changed.finished);
+        changed.deleted = reading.deleted && changed.finished;
+        changed.updated_at = at;
+        book.readings.push(changed);
+        store.save_readings(&fingerprint, book)
     })
     .await
 }

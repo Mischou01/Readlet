@@ -174,50 +174,6 @@ export function NotePreview({
   )
 }
 
-interface NoteDialogProps {
-  quote: string
-  initial: string
-  onSave: (note: string) => void
-  onClose: () => void
-}
-
-export function NoteDialog({ quote, initial, onSave, onClose }: NoteDialogProps) {
-  const [note, setNote] = useState(initial)
-  return (
-    <Dialog
-      title={initial ? 'Edit note' : 'Add a note'}
-      onClose={onClose}
-      actions={
-        <>
-          <Button variant="quiet" size="small" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" size="small" onClick={() => onSave(note.trim())}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <p className={styles.quote}>{quote}</p>
-      <label className="visually-hidden" htmlFor="note-text">
-        Note
-      </label>
-      <textarea
-        id="note-text"
-        className={fieldStyles.textArea}
-        style={{ marginTop: 14 }}
-        value={note}
-        maxLength={20_000}
-        placeholder="What does this make you think of?"
-        onChange={(e) => setNote(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSave(note.trim())
-        }}
-      />
-    </Dialog>
-  )
-}
-
 interface BookmarkNameDialogProps {
   /** The passage the bookmark is on, as a reminder of where it is. */
   passage: string
@@ -252,7 +208,7 @@ export function BookmarkNameDialog({
         </>
       }
     >
-      {passage && <p className={styles.quote}>{passage}</p>}
+      {passage && <p className={fieldStyles.quote}>{passage}</p>}
       <label className="visually-hidden" htmlFor="bookmark-name">
         Bookmark name
       </label>

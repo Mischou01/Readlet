@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::error::{Error, Result};
 
-pub const STATUSES: [&str; 3] = ["reading", "toRead", "finished"];
+pub const STATUSES: [&str; 4] = ["reading", "toRead", "finished", "setAside"];
 pub const HIGHLIGHT_COLORS: [&str; 5] = ["butter", "peach", "mint", "sky", "lilac"];
 pub const ANNOTATION_KINDS: [&str; 2] = ["highlight", "bookmark"];
 pub const GOAL_UNITS: [&str; 2] = ["books", "minutes"];
@@ -80,6 +80,42 @@ pub struct Annotation {
     pub deleted: bool,
 }
 
+/// One time a book was read, or is being read (see `readings`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reading {
+    pub id: String,
+    /// When reading the book again began; 0 for a first reading. Progress from before then
+    /// belongs to an earlier one. Unlike `started_at`, the reader can't change it.
+    #[serde(default)]
+    pub created_at: i64,
+    /// Not known for books read before Readlet kept track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<i64>,
+    #[serde(default)]
+    pub finished: bool,
+    /// The reader can leave out when they finished; it then counts in no year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<i64>,
+    pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
+}
+
+impl Reading {
+    pub fn new(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            created_at: 0,
+            started_at: None,
+            finished: false,
+            finished_at: None,
+            updated_at: 0,
+            deleted: false,
+        }
+    }
+}
+
 /// Everything one device knows about one book.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -88,6 +124,8 @@ pub struct BookRecord {
     pub progress: Option<Progress>,
     pub status: Option<Stamped<String>>,
     pub annotations: Vec<Annotation>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub readings: Vec<Reading>,
     /// Details the reader changed, by field (see `DETAIL_FIELDS`), each with its own timestamp so
     /// edits to different fields on two devices both survive. A null value leaves the field blank.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

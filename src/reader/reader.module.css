@@ -877,20 +877,6 @@
   -webkit-box-orient: vertical;
 }
 
-.quote {
-  margin-top: 14px;
-  padding-left: 14px;
-  border-left: 3px solid var(--accent);
-  font-family: var(--font-reading);
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--haze);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-}
-
 /* -- States ----------------------------------------------------------------------------------- */
 
 .centered {

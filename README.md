@@ -8,6 +8,7 @@ E-reader for Linux and Android. Built with Tauri 2, React and
 ## Features
 
 - Library with search, sorting, series, shelves, reading status and book details
+- Reading history, rereads included, and suggestions of what to read next
 - Refresh by pulling down on a phone, or with R or Ctrl+R
 - Editable book details and covers, with lookup on Open Library
 - Formats: EPUB, MOBI, AZW3, FB2, CBZ and PDF (experimental); no DRM support
