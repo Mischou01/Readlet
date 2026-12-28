@@ -108,9 +108,9 @@ export const READING_THEMES: Record<ConcreteTheme, ReadingTheme> = {
   },
 }
 
-/** "Follow system" reads on Paper by day and Dusk by night. */
-export function resolveReadingTheme(id: ReadingThemeId, system: ColorScheme): ReadingTheme {
-  if (id === 'system') return READING_THEMES[system === 'dark' ? 'dusk' : 'paper']
+/** "Auto" follows the app's appearance: Paper when it's light, Dusk when it's dark. */
+export function resolveReadingTheme(id: ReadingThemeId, app: ColorScheme): ReadingTheme {
+  if (id === 'system') return READING_THEMES[app === 'dark' ? 'dusk' : 'paper']
   return READING_THEMES[id]
 }
 

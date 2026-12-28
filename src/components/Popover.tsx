@@ -107,7 +107,10 @@ export function Popover({
   useEffect(() => {
     if (persistent) return
     const onPointerDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close.current()
+      const target = e.target as Element
+      // The button that opened it closes it itself; closing it here too would open it again.
+      if (ref.current?.contains(target) || target.closest('[aria-expanded="true"]')) return
+      close.current()
     }
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => document.removeEventListener('pointerdown', onPointerDown, true)

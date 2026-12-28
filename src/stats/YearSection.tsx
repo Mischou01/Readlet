@@ -18,7 +18,13 @@ import type { Session } from '../lib/types'
 import type { LibraryBook } from '../library/model'
 import type { ColorScheme } from '../theme/aura'
 import { PEBBLES, bookColor, bookName, hoursPhrase } from './shared'
-import { dayBooks, type BookShare, type CalendarDay, type YearCalendar } from './stats'
+import {
+  dayBooks,
+  READING_DAY_MINUTES,
+  type BookShare,
+  type CalendarDay,
+  type YearCalendar,
+} from './stats'
 import styles from './stats.module.css'
 
 const MONTHS = Array.from({ length: 12 }, (_, m) =>
@@ -49,9 +55,8 @@ function pebbleSize(minutes: number, cell: number): number {
   return Math.round((9 + 11 * Math.sqrt(Math.min(minutes, 90) / 90)) * (cell / MAX_CELL))
 }
 
-/** Less than a minute doesn't count, here as in the streak. */
 function wasRead(day: CalendarDay): boolean {
-  return day.minutes >= 1
+  return day.minutes >= READING_DAY_MINUTES
 }
 
 function timeRead(day: CalendarDay): string {

@@ -71,7 +71,7 @@ function segmenter(language: string | null): Intl.Segmenter {
 }
 
 /** The selected text in `range`, piece by piece; paragraphs are joined with a line break. */
-function collectText(range: Range): { text: string; pieces: Piece[] } {
+export function collectText(range: Range): { text: string; pieces: Piece[] } {
   const root = range.commonAncestorContainer
   const doc = root.ownerDocument ?? (root as Document)
   const nodes: Text[] = []
@@ -107,6 +107,16 @@ function positionOf(pieces: Piece[], at: number, end: boolean): [Text, number] |
     if (at < p.at + length || (end && at === p.at + length)) return [p.node, p.start + at - p.at]
   }
   return null
+}
+
+/** Where the text in `range` is. The range's own boxes take in whole paragraphs, blank space too. */
+export function textRects(range: Range): DOMRect[] {
+  return collectText(range).pieces.flatMap(({ node, start, end }) => {
+    const piece = node.ownerDocument.createRange()
+    piece.setStart(node, start)
+    piece.setEnd(node, end)
+    return Array.from(piece.getClientRects())
+  })
 }
 
 /** SSML for exactly the text in `range`, or null if there's nothing to say. */

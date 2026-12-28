@@ -20,7 +20,8 @@ E-reader for Linux and Android. Built with Tauri 2, React and
 - Reading stats: time, streaks, speed and goals
 - Sync of reading data through kDrive: your place, highlights, notes and stats on every device,
   and the books you read elsewhere shown even where their file isn't, with a button to get them
-- Read-aloud via Speech Dispatcher (Linux) or the system TTS engine (Android), with a sleep timer
+- Read-aloud via Speech Dispatcher (Linux) or the system TTS engine (Android), at any speed
+  from 0.5× to 2×, with a sleep timer
 - PDF and comic zoom with a view lock, and dark PDF pages in the dark themes
 - Highlights and notes carry over to a new edition of a book
 - Android: keep-awake while reading, volume keys for page turns, lock-screen playback controls,

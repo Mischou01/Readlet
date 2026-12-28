@@ -22,6 +22,7 @@ import {
 import { findPassages } from './editions'
 import { swipeOf, WheelTurns, type Edges } from './gestures'
 import { trimToPage } from './pageSelection'
+import { collectText, textRects } from './passage'
 import { trimRange } from './pdfText'
 import type { Annotation } from '../lib/types'
 import { touchZoneAt, type TapZone } from './tapZones'
@@ -88,6 +89,8 @@ export interface BookViewHandle {
    */
   showMatch(cfi: string, color: string): Promise<void>
   goToFraction(fraction: number): Promise<void>
+  /** Some of the text at a place in the book, to preview it; empty where there's none. */
+  excerptAt(fraction: number): Promise<string>
   /** Streams search results, outlining matches in `color`; call the returned function to stop. */
   search(query: string, color: string, onResult: (result: SearchResult) => void): () => void
   clearSearch(): void
@@ -191,6 +194,8 @@ interface BookViewProps {
 
 /** What foliate puts before a CFI to name the outline of a search match there. */
 const SEARCH_MARK = 'foliate-search:'
+/** How much text a preview gets; what shows is up to the footer. */
+const EXCERPT_CHARS = 200
 /** Further than any page scrolls: its right (or bottom) edge. */
 const FAR_EDGE = 1e6
 /** Clicks this close to the window's sides turn pages even over text (for narrow windows). */
@@ -516,6 +521,19 @@ function speakableFrom(tts: TTS, range: Range): string | undefined {
   }
 }
 
+/**
+ * WebKit fills the space around selected paragraphs too. Pages that can mark the selection as a
+ * custom highlight instead, which covers only text (see readingStyles.ts).
+ */
+function paintSelection(doc: Document) {
+  const page = doc.defaultView as (Window & typeof globalThis) | null
+  const selection = doc.getSelection()
+  if (!page?.CSS.highlights) return
+  doc.documentElement.toggleAttribute('data-paints-selection', true)
+  const ranges = selection?.rangeCount ? [selection.getRangeAt(0)] : []
+  page.CSS.highlights.set('selected', new page.Highlight(...ranges))
+}
+
 /** tts.js can't split text into sentences without knowing a language. */
 function ensureLanguage(doc: Document, view: View) {
   const root = doc.documentElement
@@ -540,6 +558,8 @@ export function BookView(props: BookViewProps) {
   const matches = useRef<string[]>([])
   /** The search match gone to, while it's marked. */
   const found = useRef<{ cfi: string; range: Range | null; color: string } | null>(null)
+  /** The section last previewed (`excerptAt`), since dragging mostly stays in one. */
+  const excerpted = useRef<{ index: number; text: string } | null>(null)
   /** Where the zoom asked for by a pinch or Ctrl+wheel was centred, in the view. */
   const pendingFocus = useRef<{ x: number; y: number } | null>(null)
   const callbacks = useLatest(props)
@@ -696,6 +716,32 @@ export function BookView(props: BookViewProps) {
       },
       goToFraction: async (fraction) => {
         await viewRef.current?.goToFraction(fraction)
+      },
+      excerptAt: async (fraction) => {
+        const view = viewRef.current
+        if (!view) return ''
+        const starts = view.getSectionFractions()
+        const last = view.book.sections.length - 1
+        const index = Math.min(
+          last,
+          Math.max(
+            0,
+            starts.findLastIndex((f) => f <= fraction),
+          ),
+        )
+        if (excerpted.current?.index !== index) {
+          const doc = await view.book.sections[index]?.createDocument?.()
+          const body = doc?.createRange()
+          body?.selectNodeContents(doc!.body)
+          const text = body ? collectText(body).text.replace(/\s+/g, ' ').trim() : ''
+          excerpted.current = { index, text }
+        }
+        const { text } = excerpted.current
+        const [start = 0, end = 1] = starts.slice(index, index + 2)
+        // Page-based books show the whole page from its start.
+        const within = view.isFixedLayout ? 0 : (fraction - start) / (end - start || 1)
+        const at = text.lastIndexOf(' ', within * text.length) + 1
+        return text.slice(at, at + EXCERPT_CHARS)
       },
       search: (query, color, onResult) => {
         const view = viewRef.current
@@ -1077,7 +1123,7 @@ export function BookView(props: BookViewProps) {
           callbacks.current.onSelection(null)
           return
         }
-        const range = selection.getRangeAt(0)
+        const range = trimRange(selection.getRangeAt(0))
         const text = range.toString().trim()
         if (!text) return
         callbacks.current.onSelection({
@@ -1105,6 +1151,7 @@ export function BookView(props: BookViewProps) {
           // Trimming it changes it again, which comes back here.
           if (trimToPage(doc.getSelection(), pageRange)) return
         }
+        paintSelection(doc)
         clearTimeout(settleSelection)
         if (doc.getSelection()?.isCollapsed) callbacks.current.onSelection(null)
         // A long press selects a word and the handles adjust it, with no pointerup in the page:
@@ -1204,10 +1251,13 @@ export function BookView(props: BookViewProps) {
     }) as EventListener)
     view.addEventListener('create-overlay', drawMarks)
     view.addEventListener('draw-annotation', ((e: CustomEvent) => {
-      const { draw, annotation } = e.detail as {
+      const { draw, range, annotation } = e.detail as {
         draw: (f: unknown, o: unknown) => void
+        range: Range
         annotation: { color: string; kind?: string }
       }
+      // foliate asks the range for its boxes, to draw it now and again after each change of layout.
+      Object.assign(range, { getClientRects: () => textRects(range) })
       if (annotation.kind === 'speaking' || annotation.kind === 'found') {
         // A translucent wash rather than a highlighter stroke, whatever the theme.
         draw((rects: DOMRectList) => {

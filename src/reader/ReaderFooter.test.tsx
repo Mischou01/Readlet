@@ -25,6 +25,7 @@ function footer(onSeek = vi.fn()) {
       sectionPages={null}
       bookmarks={[{ fraction: 0.5, label: 'The storm' }]}
       chapters={[]}
+      excerptAt={async (f) => `text at ${f}`}
       onSeek={onSeek}
     />,
   )
@@ -51,6 +52,12 @@ describe('ReaderFooter', () => {
     expect(screen.queryByText(/The storm/)).toBeNull()
     slider.dispatchEvent(new Event('change'))
     expect(onSeek).toHaveBeenCalledWith(0.3)
+  })
+
+  it('previews the text it would land on', async () => {
+    const { slider } = footer()
+    drag(slider, 300)
+    expect(await screen.findByText('text at 0.3')).toBeTruthy()
   })
 
   it('puts the bar back when a drag is cancelled', () => {

@@ -11,8 +11,10 @@ export interface DayTotal {
   books: Map<string, number>
 }
 
-/** A day counts towards a streak once you've read for a minute. */
-export const STREAK_MINUTES = 1
+/** A day counts as read after a minute… */
+export const READING_DAY_MINUTES = 1
+/** …and towards a streak after this long, so a quick look inside a book doesn't keep one going. */
+export const STREAK_MINUTES = 5
 
 export function dayTotals(sessions: readonly Session[]): Map<string, DayTotal> {
   const totals = new Map<string, DayTotal>()
@@ -38,15 +40,15 @@ function addDays(date: Date, days: number): Date {
   return d
 }
 
-function readOn(totals: Map<string, DayTotal>, day: Date): boolean {
+function keepsStreak(totals: Map<string, DayTotal>, day: Date): boolean {
   return minutesOn(totals, day) >= STREAK_MINUTES
 }
 
 /** Consecutive reading days ending today, or yesterday if today hasn't started yet. */
 export function currentStreak(totals: Map<string, DayTotal>, today: Date): number {
-  let day = readOn(totals, today) ? today : addDays(today, -1)
+  let day = keepsStreak(totals, today) ? today : addDays(today, -1)
   let streak = 0
-  while (readOn(totals, day)) {
+  while (keepsStreak(totals, day)) {
     streak += 1
     day = addDays(day, -1)
   }
@@ -59,7 +61,7 @@ export function longestStreak(totals: Map<string, DayTotal>, year: number, until
   let run = 0
   const end = until.getFullYear() === year ? until : new Date(year, 11, 31)
   for (let day = new Date(year, 0, 1); day <= end; day = addDays(day, 1)) {
-    run = readOn(totals, day) ? run + 1 : 0
+    run = keepsStreak(totals, day) ? run + 1 : 0
     best = Math.max(best, run)
   }
   return best
@@ -69,7 +71,7 @@ export function longestStreak(totals: Map<string, DayTotal>, year: number, until
 export function yearsRead(totals: Map<string, DayTotal>, today: Date): number[] {
   const years = new Set([today.getFullYear()])
   for (const [key, total] of totals) {
-    if (total.minutes >= STREAK_MINUTES) years.add(Number(key.slice(0, 4)))
+    if (total.minutes >= READING_DAY_MINUTES) years.add(Number(key.slice(0, 4)))
   }
   return [...years].sort((a, b) => b - a)
 }
@@ -109,7 +111,7 @@ export function averageMinutesPerReadingDay(
   let days = 0
   let minutes = 0
   for (const [key, total] of totals) {
-    if (!key.startsWith(`${year}-`) || total.minutes < STREAK_MINUTES) continue
+    if (!key.startsWith(`${year}-`) || total.minutes < READING_DAY_MINUTES) continue
     days += 1
     minutes += total.minutes
   }
@@ -276,7 +278,7 @@ export function topBooks(sessions: readonly Session[], limit: number): BookShare
 export function readingDays(totals: Map<string, DayTotal>, year: number): number {
   let days = 0
   for (const [key, total] of totals) {
-    if (key.startsWith(`${year}-`) && total.minutes >= STREAK_MINUTES) days += 1
+    if (key.startsWith(`${year}-`) && total.minutes >= READING_DAY_MINUTES) days += 1
   }
   return days
 }

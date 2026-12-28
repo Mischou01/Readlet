@@ -59,6 +59,7 @@ export function readingCss({
 }: ReadingStyleOptions): string {
   const lineHeight = LINE_HEIGHTS[prefs.spacing]
   const font = prefs.font === 'publisher' ? null : FONT_STACKS[prefs.font]
+  const selected = withAlpha(accent, theme.dark ? 0.32 : 0.22)
   const hyphens = prefs.justify ? 'auto' : 'manual'
   return `
 ${fontFaces}
@@ -111,7 +112,9 @@ p, li, blockquote, dd {
 [align="center"] { text-align: center; }
 [align="justify"] { text-align: justify; }
 pre { white-space: pre-wrap !important; }
-::selection { background: ${withAlpha(accent, theme.dark ? 0.32 : 0.22)}; }
+::selection { background: ${selected}; }
+html[data-paints-selection] ::selection { background: transparent; }
+::highlight(selected) { background-color: ${selected}; }
 aside[epub|type~="endnote"],
 aside[epub|type~="footnote"],
 aside[epub|type~="note"],

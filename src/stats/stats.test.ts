@@ -48,6 +48,12 @@ describe('streaks', () => {
     expect(currentStreak(totals, at(9, 22, 0))).toBe(0)
   })
 
+  it('leaves out days with only a quick look', () => {
+    const glance = dayTotals([session(at(9, 19), 5), session(at(9, 20), 4)])
+    expect(currentStreak(glance, at(9, 20, 0))).toBe(1)
+    expect(readingDays(glance, 2026)).toBe(2)
+  })
+
   it('finds the longest run in the year', () => {
     expect(longestStreak(totals, 2026, at(9, 22, 0))).toBe(3)
   })

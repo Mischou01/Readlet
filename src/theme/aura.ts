@@ -23,7 +23,7 @@ function subscribeToSystemScheme(onChange: () => void) {
   return () => darkQuery?.removeEventListener('change', onChange)
 }
 
-export function useSystemColorScheme(): ColorScheme {
+function useSystemColorScheme(): ColorScheme {
   return useSyncExternalStore(
     subscribeToSystemScheme,
     () => (darkQuery?.matches ? 'dark' : 'light'),
