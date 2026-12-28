@@ -35,11 +35,11 @@ describe('dayTotals', () => {
 
 describe('streaks', () => {
   const totals = dayTotals([
-    session(at(9, 15), 5),
-    session(at(9, 16), 5),
-    session(at(9, 17), 5),
-    session(at(9, 19), 5),
-    session(at(9, 20), 5),
+    session(at(9, 15), 15),
+    session(at(9, 16), 15),
+    session(at(9, 17), 15),
+    session(at(9, 19), 15),
+    session(at(9, 20), 15),
   ])
 
   it('counts back from today, or from yesterday before today’s reading', () => {
@@ -49,7 +49,7 @@ describe('streaks', () => {
   })
 
   it('leaves out days with only a quick look', () => {
-    const glance = dayTotals([session(at(9, 19), 5), session(at(9, 20), 4)])
+    const glance = dayTotals([session(at(9, 19), 15), session(at(9, 20), 14)])
     expect(currentStreak(glance, at(9, 20, 0))).toBe(1)
     expect(readingDays(glance, 2026)).toBe(2)
   })

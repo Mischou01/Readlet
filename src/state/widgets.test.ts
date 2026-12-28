@@ -75,10 +75,10 @@ describe('widgetSnapshot', () => {
 
   it('counts today’s minutes against the goal, with the streak', () => {
     const at = (day: number, hour: number) => new Date(2026, 9, day, hour)
-    const sessions = [session(at(24, 9), 20), session(at(25, 9), 15), session(at(26, 8), 12)]
+    const sessions = [session(at(24, 9), 20), session(at(25, 9), 15), session(at(26, 8), 16)]
     const snapshot = widgetSnapshot(input({ sessions }))
     expect(snapshot.day).toBe('2026-10-26')
-    expect(snapshot.goal).toEqual({ minutes: 12, target: 30, streak: 3, readToday: true })
+    expect(snapshot.goal).toEqual({ minutes: 16, target: 30, streak: 3, readToday: true })
   })
 
   it('has nothing to show for an empty library', () => {

@@ -304,7 +304,7 @@ tinted with the aura of that day's main book. The streak and the goal ring sit a
 
 **Stats and goals (extra):**
 - Active-time sessions: a session pauses after 2 minutes idle or when the window loses focus
-- Daily minutes, streak (5 minutes keep it, D38), words per minute and time per book
+- Daily minutes, streak (15 minutes keep it, D38), words per minute and time per book
 - A yearly goal, in books or minutes
 - The pebble calendar: pointing at a day names it; picking one (tap, click or arrow keys) lists the
   books read, when, and how far
@@ -391,7 +391,7 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D35 | A book that's set aside keeps its place, and reading on takes it up again. Setting a reread aside puts the book back under Finished. Opening a finished book changes nothing; after five page turns near its beginning, Readlet asks once whether it's being read again | User, 2026-12-28 |
 | D36 | A book not read for 30 days is suggested rather than shown as being read. One turned down or set aside rests for 90 days, and a finished one is suggested after 180. Turning suggestions off lasts until they're turned on in Settings; “Continue reading” isn't a suggestion and stays | User, 2026-12-28 |
 | D37 | The Auto reading theme follows the app's Appearance setting rather than the system directly, and is the default. A theme already saved on a device stays | Tester feedback, 2026-12-28 |
-| D38 | A day needs 5 minutes of reading to count toward the streak, so opening a book for a moment doesn't. One minute still makes it a reading day in the calendar and averages. Streaks are worked out from the sessions, so this applies to earlier days too | Tester feedback, 2026-12-28 |
+| D38 | A day needs 15 minutes of reading to count toward the streak, so opening a book for a moment doesn't. One minute still makes it a reading day in the calendar and averages. Streaks are worked out from the sessions, so this applies to earlier days too | User, 2026-12-28 |
 | D39 | Sentence marks sent to Speech Dispatcher each get an `<s/>` before them: espeak-ng 1.51 drops a mark that follows a full stop and a space, which left the highlight behind | 2026-12-28 |
 
 ## 10. Open questions

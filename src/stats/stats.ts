@@ -14,7 +14,7 @@ export interface DayTotal {
 /** A day counts as read after a minute… */
 export const READING_DAY_MINUTES = 1
 /** …and towards a streak after this long, so a quick look inside a book doesn't keep one going. */
-export const STREAK_MINUTES = 5
+export const STREAK_MINUTES = 15
 
 export function dayTotals(sessions: readonly Session[]): Map<string, DayTotal> {
   const totals = new Map<string, DayTotal>()
