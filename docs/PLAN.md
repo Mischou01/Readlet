@@ -40,7 +40,7 @@ Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 
 Automated: 158 Rust tests (fingerprints, scanning and watching, deleting, the index, the store and
 its merge rules, sync, `book://`, the SSIP client, the Android events, the aura, covers, settings
-and command validation) and 198 Vitest tests (library model and series, highlights and Markdown
+and command validation) and 200 Vitest tests (library model and series, highlights and Markdown
 export, stats, resurfacing, TOC labels, CSP, zoom, selections, jumps, widgets, formatting).
 CI runs both on every push.
 
