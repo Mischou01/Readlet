@@ -19,6 +19,7 @@ import {
   createView,
   createTts,
 } from './foliate'
+import { placeInText } from './bookmarks'
 import { findPassages } from './editions'
 import { swipeOf, WheelTurns, type Edges } from './gestures'
 import { trimToPage } from './pageSelection'
@@ -85,9 +86,10 @@ export interface BookViewHandle {
   goTo(target: string | number): Promise<void>
   /**
    * Goes to a search match (a CFI) and marks it in `color`. The mark, and the page it's on, hold
-   * through changes of layout (a sheet closing, a window resized) until the reader moves on.
+   * through changes of layout (a window resized, new text settings) until the reader moves on.
+   * Returns where it is, in window coordinates.
    */
-  showMatch(cfi: string, color: string): Promise<void>
+  showMatch(cfi: string, color: string): Promise<DOMRect | null>
   goToFraction(fraction: number): Promise<void>
   /** Some of the text at a place in the book, to preview it; empty where there's none. */
   excerptAt(fraction: number): Promise<string>
@@ -99,8 +101,8 @@ export interface BookViewHandle {
   chapterStarts(): Promise<ChapterStart[]>
   /** Where the page on screen starts, for bookmarking it (a CFI). */
   pageStart(): string | null
-  /** The table of contents entry a location falls under. */
-  tocItemOf(cfi: string): Promise<TocItem | null>
+  /** Where a position is in the book, whatever the size of the page showing it. */
+  placeOf(cfi: string): Promise<BookPlace | null>
   /** The underlying view, for read-aloud. */
   view(): View | null
   /**
@@ -118,6 +120,12 @@ export interface BookViewHandle {
   markSpeaking(range: Range | null, color: string): void
   /** Finds where another copy's highlights and bookmarks are in this one, by their text. */
   locate(annotations: readonly Annotation[]): Promise<LocatedAnnotation[]>
+}
+
+/** A position's place in the book: how far in it is (0–1), and its table of contents entry. */
+export interface BookPlace {
+  fraction: number
+  item: TocItem | null
 }
 
 /** An annotation from another copy of the book, at its place in this one. */
@@ -559,6 +567,8 @@ export function BookView(props: BookViewProps) {
   const matches = useRef<string[]>([])
   /** The search match gone to, while it's marked. */
   const found = useRef<{ cfi: string; range: Range | null; color: string } | null>(null)
+  /** The section `placeOf` last read: a book's highlights are looked up in order, many to one. */
+  const placed = useRef<{ section: Book['sections'][number]; doc: Document } | null>(null)
   /** The section last previewed (`excerptAt`), since dragging mostly stays in one. */
   const excerpted = useRef<{ index: number; text: string } | null>(null)
   /** Where the zoom asked for by a pinch or Ctrl+wheel was centred, in the view. */
@@ -711,9 +721,11 @@ export function BookView(props: BookViewProps) {
         clearFound()
         const range = await goTo(cfi)
         const view = viewRef.current
-        if (!view) return
+        if (!view) return null
         found.current = { cfi, range, color }
         void view.addAnnotation({ value: cfi, color, kind: 'found' })
+        const doc = range?.startContainer.ownerDocument
+        return range && doc ? toWindowRect(range.getBoundingClientRect(), doc) : null
       },
       goToFraction: async (fraction) => {
         await viewRef.current?.goToFraction(fraction)
@@ -819,7 +831,26 @@ export function BookView(props: BookViewProps) {
         start.collapse(true)
         return view.getCFI(index, start)
       },
-      tocItemOf: async (cfi) => (await viewRef.current?.getTOCItemOf(cfi)) ?? null,
+      placeOf: async (cfi) => {
+        const view = viewRef.current
+        const resolved = view?.resolveNavigation(cfi)
+        if (!view || !resolved) return null
+        const { index, anchor } = resolved
+        const [start = 0, end = 1] = view.getSectionFractions().slice(index, index + 2)
+        const section = view.isFixedLayout ? undefined : view.book.sections[index]
+        const kept = placed.current?.section === section ? placed.current?.doc : undefined
+        const doc = kept ?? (await section?.createDocument?.())
+        if (section && doc) placed.current = { section, doc }
+        // A page of a page-based book is a position of its own.
+        if (!doc || !anchor) {
+          return { fraction: start, item: view.getProgressOf(index).tocItem ?? null }
+        }
+        const { within, range } = placeInText(doc, anchor(doc))
+        return {
+          fraction: Math.min(1, start + within * (end - start)),
+          item: view.getProgressOf(index, range).tocItem ?? null,
+        }
+      },
       view: () => viewRef.current,
       speakFrom: async (highlight, from) => {
         const view = viewRef.current
@@ -1337,7 +1368,7 @@ export function BookView(props: BookViewProps) {
     resizes.observe(host)
 
     // A search match keeps its mark while it's on screen; moving off it (a page turn, a jump)
-    // takes the mark away. A new layout (a sheet closing, a resize) keeps it on screen: foliate
+    // takes the mark away. A new layout (a resize, new text settings) keeps it on screen: foliate
     // re-anchors on it, and in case that lands a page off, it's gone to again.
     let refinding = false
     let lastReason: string | undefined

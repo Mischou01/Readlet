@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { book, highlight } from '../test/fixtures'
 import {
@@ -22,6 +23,7 @@ const pride = book(
         text: 'She stared, coloured, doubted',
         color: 'butter',
         createdAt: 3,
+        cfi: 'epubcfi(/6/70!/4/2,/1:0,/1:10)',
         fraction: 0.6,
         note: 'Four verbs',
         chapter: 'Chapter 34',
@@ -31,6 +33,7 @@ const pride = book(
         text: 'I could easily forgive his pride',
         color: 'peach',
         createdAt: 2,
+        cfi: 'epubcfi(/6/12!/4/2,/1:0,/1:10)',
         fraction: 0.1,
         chapter: 'Chapter 5',
       }),
@@ -141,6 +144,25 @@ describe('bookToMarkdown', () => {
     expect(md).toContain('> She stared, coloured, doubted\n\nFour verbs\n\n*Highlighted ')
     expect(md).toContain('· Butter*')
     expect(md.endsWith('\n')).toBe(true)
+  })
+
+  it('orders highlights by their passages, not the ends of the pages they were made on', () => {
+    const laptop = highlight({
+      id: 'laptop',
+      text: 'first passage',
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)',
+      fraction: 0.12,
+      createdAt: 2,
+    })
+    const phone = highlight({
+      id: 'phone',
+      text: 'second passage',
+      cfi: 'epubcfi(/6/4!/4/8,/1:0,/1:9)',
+      fraction: 0.11,
+      createdAt: 1,
+    })
+    const md = bookToMarkdown(book({}, { annotations: [phone, laptop] }), 0)
+    expect(md.indexOf('first passage')).toBeLessThan(md.indexOf('second passage'))
   })
 
   it('quotes every line of a multi-line highlight', () => {

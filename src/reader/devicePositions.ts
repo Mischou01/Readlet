@@ -9,10 +9,24 @@ import { api, events, subscribeAll, toAppError } from '../lib/ipc'
 import type { DevicePosition, Progress } from '../lib/types'
 import { syncConnected } from '../state/sync'
 import { useToasts } from '../state/toasts'
+import { pagesOverlap } from './bookmarks'
 
 /** Positions closer than this (about a page in a long book) count as the same place. */
 const SAME_PLACE = 0.003
 const TOAST_MS = 12_000
+
+/**
+ * Whether two devices are at the same place. How far in a page is counts to its end, and a laptop's
+ * page can end several of a phone's further on, so pages showing the same text match too.
+ */
+function samePlace(a: Place, b: Place): boolean {
+  return Math.abs(a.fraction - b.fraction) < SAME_PLACE || pagesOverlap(a.cfi, b.cfi)
+}
+
+interface Place {
+  cfi?: string
+  fraction: number
+}
 
 /** The book opened where another device left it; `back` is where this one was, if it read it. */
 export interface PickedUp {
@@ -25,13 +39,12 @@ export function pickedUpFrom(positions: DevicePosition[]): PickedUp | null {
   const [newest] = positions
   if (!newest || newest.own) return null
   const own = positions.find((p) => p.own)?.progress ?? null
-  if (own && Math.abs(own.fraction - newest.progress.fraction) < SAME_PLACE) return null
+  if (own && samePlace(own, newest.progress)) return null
   return { from: newest, back: own }
 }
 
 /** Where the reader is in the open book. */
-export interface CurrentPlace {
-  fraction: number
+export interface CurrentPlace extends Place {
   /** When they last moved here (0 if they haven't since opening the book). */
   movedAt: number
   /** When the book opened, and when the place it opened at had been saved. */
@@ -55,11 +68,7 @@ export function readOnElsewhere(
   const at = progress.updatedAt
   const late = at > current.savedAt && at <= current.openedAt
   const news = late || at > Math.max(current.movedAt, current.savedAt)
-  return news &&
-    !seen.has(positionKey(other)) &&
-    Math.abs(progress.fraction - current.fraction) >= SAME_PLACE
-    ? other
-    : null
+  return news && !seen.has(positionKey(other)) && !samePlace(progress, current) ? other : null
 }
 
 export function positionKey(position: DevicePosition): string {

@@ -13,7 +13,7 @@ import { api, toAppError } from '../lib/ipc'
 import { bookTitle } from '../lib/text'
 import { isBackGesture, useOnHide, usePhoneLayout, useTouchScreen } from '../lib/platform'
 import { handleWindowShortcut, isTypingTarget } from '../lib/window'
-import type { Annotation, BookRecord, HighlightColor } from '../lib/types'
+import type { Annotation, AnnotationKind, BookRecord, HighlightColor } from '../lib/types'
 import { applyChange, removeHighlight, saveNote, updateHighlight } from '../highlights/edit'
 import { NoteDialog } from '../highlights/NoteDialog'
 import { FINISHED_FRACTION, liveAnnotations, statusOf } from '../library/model'
@@ -26,6 +26,7 @@ import { FALLBACK_PALETTE, useAuraFor, useColorScheme, useThemeOverride } from '
 import {
   BookView,
   type BookLayout,
+  type BookPlace,
   type BookViewHandle,
   type NoteHover,
   type SectionPages,
@@ -86,6 +87,8 @@ const PHONE_MARGIN = 20
 const PHONE_GAPS = { narrow: '4%', medium: '6%', wide: '9%' } as const
 /** Two-page spreads only when there's room for two comfortable columns. */
 const SPREAD_MIN_WIDTH = 1500
+/** The room a side sheet takes up at the right of the window: its width and margin (floating.module.css). */
+const SHEET_SPACE = 398
 const NOTE_PREVIEW_DELAY_MS = 250
 /** How far an arrow key scrolls scrolled text. */
 const ARROW_SCROLL_PX = 80
@@ -113,6 +116,16 @@ function useWindowWidth(): number {
     }
   }, [])
   return width
+}
+
+/** A highlight's or bookmark's place: what's saved with it, and its table of contents entry. */
+interface AnnotationPlace {
+  saved: Pick<Annotation, 'fraction' | 'chapter'>
+  tocId: number | undefined
+}
+
+function annotationPlace(toc: readonly TocItem[], { fraction, item }: BookPlace): AnnotationPlace {
+  return { saved: { fraction, chapter: chapterLabel(toc, item) }, tocId: item?.id }
 }
 
 export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }: ReaderViewProps) {
@@ -402,6 +415,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
     shown: location !== null,
     target,
     current: () => ({
+      cfi: locationRef.current?.cfi,
       fraction: locationRef.current?.fraction ?? 0,
       movedAt: movedAt.current,
       openedAt: openedAt.current,
@@ -513,8 +527,41 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
 
   // -- Annotations ------------------------------------------------------------------------------
 
-  const highlights = useMemo(() => inBookOrder(liveAnnotations(record, 'highlight')), [record])
-  const bookmarks = useMemo(() => inBookOrder(liveAnnotations(record, 'bookmark')), [record])
+  /** Where highlights and bookmarks are, by position. Worked out here: older ones, and those synced
+      from older versions, were saved with the end of the page they were made on, which depends on
+      its size. */
+  const [places, setPlaces] = useState<ReadonlyMap<string, AnnotationPlace>>(() => new Map())
+  const [highlights, bookmarks] = useMemo(() => {
+    const placed = (kind: AnnotationKind) =>
+      inBookOrder(liveAnnotations(record, kind)).map((a) => ({ ...a, ...places.get(a.cfi)?.saved }))
+    return [placed('highlight'), placed('bookmark')]
+  }, [record, places])
+  useEffect(() => {
+    if (!ready) return
+    let cancelled = false
+    void (async () => {
+      const found = new Map(places)
+      for (const { cfi } of inBookOrder([...highlights, ...bookmarks])) {
+        if (found.has(cfi)) continue
+        const place = await handle.current?.placeOf(cfi).catch(() => null)
+        if (cancelled) return
+        if (place) found.set(cfi, annotationPlace(tocRef.current, place))
+      }
+      if (found.size > places.size) setPlaces(found)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [highlights, bookmarks, places, ready])
+  /** What to save with a new highlight or bookmark at `cfi`; failing that, where the page is. */
+  const placeToSave = async (cfi: string): Promise<AnnotationPlace['saved']> => {
+    const place = await handle.current?.placeOf(cfi).catch(() => null)
+    if (place) return annotationPlace(tocRef.current, place).saved
+    return {
+      fraction: location?.fraction,
+      chapter: chapterLabel(tocRef.current, location?.tocItem),
+    }
+  }
   const highlightMarks = useMemo(
     () =>
       highlights.map((h) => ({
@@ -561,8 +608,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
         color,
         note,
         fromNote: note ? true : undefined,
-        chapter: chapterLabel(tocRef.current, location?.tocItem),
-        fraction: location?.fraction,
+        ...(await placeToSave(sel.cfi)),
       })
       putRecord(updated)
       handle.current?.deselect()
@@ -604,25 +650,11 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
     [bookmarks, location],
   )
 
-  // Which chapters hold bookmarks, for the contents list. Worked out when it's open, since finding
-  // a bookmark's chapter means reading that chapter's document.
-  const contentsOpen = sheet === 'contents'
-  const [bookmarkedTocIds, setBookmarkedTocIds] = useState<ReadonlySet<number>>(() => new Set())
-  useEffect(() => {
-    if (!contentsOpen || !ready) return
-    let cancelled = false
-    void (async () => {
-      const ids = new Set<number>()
-      for (const b of bookmarks) {
-        const item = await handle.current?.tocItemOf(b.cfi).catch(() => null)
-        if (item?.id !== undefined) ids.add(item.id)
-      }
-      if (!cancelled) setBookmarkedTocIds(ids)
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [bookmarks, contentsOpen, ready])
+  /** Which chapters hold bookmarks, for the contents list. */
+  const bookmarkedTocIds = useMemo(
+    () => new Set(bookmarks.flatMap((b) => places.get(b.cfi)?.tocId ?? [])),
+    [bookmarks, places],
+  )
   /** The bookmarks with a known place in the book, for the progress bar. */
   const placedBookmarks = useMemo(() => bookmarks.filter((b) => b.fraction != null), [bookmarks])
   const bookmarkMarks = useMemo(
@@ -674,8 +706,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
       id,
       cfi,
       text,
-      chapter: chapterLabel(tocRef.current, location.tocItem),
-      fraction: location.fraction,
+      ...(await placeToSave(cfi)),
     })
     if (!added) return
     if (from === 'toolbar') setBookmarksAdded((n) => n + 1)
@@ -852,26 +883,27 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
     if (windowWidth < 900) setSheet(null)
   }
 
-  /** A search result stays marked after the search closes, until the reader turns the page. */
+  /** A search result stays marked after the search closes, until the reader turns the page. The
+      search makes way when it would cover the match. */
   const goToMatch = (cfi: string) => {
     markJump()
-    void handle.current?.showMatch(cfi, withAlpha(accent, 0.3))
-    if (windowWidth < 900) setSheet(null)
+    void handle.current?.showMatch(cfi, withAlpha(accent, 0.3)).then((match) => {
+      if (windowWidth < 900 || (match && match.right > windowWidth - SHEET_SPACE)) setSheet(null)
+    })
   }
 
   const layout = useMemo<BookLayout>(
     () => ({
       scrolled: readerPrefs.scrolled,
       maxInlineSize: MARGIN_WIDTHS[readerPrefs.margins],
-      maxColumnCount:
-        readerPrefs.spread && windowWidth - (sheet ? 412 : 0) >= SPREAD_MIN_WIDTH ? 2 : 1,
+      maxColumnCount: readerPrefs.spread && windowWidth >= SPREAD_MIN_WIDTH ? 2 : 1,
       // On the desktop, room for the toolbar above the text and the footer below it. Phones hide
       // both while reading, so there the text only keeps a little clear of the screen's edges.
       margin: phone ? PHONE_MARGIN : 96,
       gap: phone ? PHONE_GAPS[readerPrefs.margins] : '6%',
       animated: readerPrefs.animatePages && !matchMedia('(prefers-reduced-motion: reduce)').matches,
     }),
-    [readerPrefs, windowWidth, sheet, phone],
+    [readerPrefs, windowWidth, phone],
   )
   const css = useMemo(
     () => readingCss({ theme, prefs: readerPrefs, accent }),
@@ -904,7 +936,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
 
   return (
     <div
-      className={`${styles.page} ${sheet ? styles.withSheet : ''}`}
+      className={styles.page}
       style={
         {
           cursor: toolbarHidden ? 'none' : undefined,

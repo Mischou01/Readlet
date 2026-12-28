@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { highlight } from '../test/fixtures'
 import type { Annotation } from '../lib/types'
-import { bookmarksOnPage, inBookOrder } from './bookmarks'
+import { bookmarksOnPage, inBookOrder, placeInText } from './bookmarks'
 import { ContentsSheet } from './ContentsSheet'
 import { BookmarkNameDialog } from './ReaderPopovers'
 
@@ -74,6 +74,30 @@ describe('bookmarksOnPage', () => {
   it('ignores positions it can’t read', () => {
     expect(bookmarksOnPage([bookmark()], undefined)).toEqual([])
     expect(bookmarksOnPage([bookmark({ cfi: 'nonsense' })], PAGES[0])).toEqual([])
+  })
+})
+
+describe('placeInText', () => {
+  const doc = new DOMParser().parseFromString(
+    '<body><p id="a">aaaaa</p><h2 id="h"><a id="ch"></a>bbbbb</h2><p id="c">cccccccccc</p></body>',
+    'text/html',
+  )
+  const at = (id: string, offset: number) => {
+    const range = doc.createRange()
+    range.setStart(doc.getElementById(id)!.lastChild!, offset)
+    return range
+  }
+
+  it('measures how much of the text comes before, whatever page it is on', () => {
+    expect(placeInText(doc, doc.getElementById('a')!).within).toBe(0)
+    expect(placeInText(doc, doc.getElementById('h')!).within).toBe(0.25)
+    expect(placeInText(doc, at('c', 5)).within).toBe(0.75)
+  })
+
+  it('counts a heading as under the contents entry anchored inside it, not the one after', () => {
+    const { range } = placeInText(doc, doc.getElementById('h')!)
+    expect(range.comparePoint(doc.getElementById('ch')!, 0)).toBe(0)
+    expect(range.comparePoint(doc.getElementById('c')!, 0)).toBe(1)
   })
 })
 

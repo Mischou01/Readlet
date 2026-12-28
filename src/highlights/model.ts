@@ -7,6 +7,7 @@ import { HIGHLIGHTS, highlightColor } from '../lib/highlightColors'
 import { matchesQuery } from '../lib/text'
 import type { Annotation, HighlightColor } from '../lib/types'
 import type { LibraryBook } from '../library/model'
+import { inBookOrder } from '../reader/bookmarks'
 
 export interface HighlightFilter {
   /** A book fingerprint, or `null` for every book. */
@@ -24,11 +25,6 @@ export interface HighlightGroup {
 
 const newestFirst = (a: Annotation, b: Annotation) =>
   b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1)
-
-/** Book order: the passage's position in the book, then when it was highlighted. */
-export function byPosition(a: Annotation, b: Annotation): number {
-  return (a.fraction ?? 0) - (b.fraction ?? 0) || a.createdAt - b.createdAt
-}
 
 function latest(highlights: readonly Annotation[]): number {
   return highlights.reduce((max, h) => Math.max(max, h.createdAt), 0)
@@ -131,7 +127,7 @@ export function exportFileName(book: LibraryBook): string {
 
 /** One book's highlights as an Obsidian-friendly Markdown note with YAML front matter. */
 export function bookToMarkdown(book: LibraryBook, exportedAt: number): string {
-  const highlights = [...book.highlights].sort(byPosition)
+  const highlights = inBookOrder(book.highlights)
   const { entry } = book
   const front = ['---', `title: ${yamlString(book.title)}`]
   if (book.authors.length) {

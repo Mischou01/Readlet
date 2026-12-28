@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import type { DevicePosition } from '../lib/types'
 import { distance, pickedUpFrom, placeOf, positionKey, readOnElsewhere } from './devicePositions'
@@ -19,6 +20,20 @@ describe('opening a book another device read on in', () => {
     expect(pickedUpFrom([at('Laptop', true, 0.5, 20), at('Phone', false, 0.6, 10)])).toBeNull()
     expect(pickedUpFrom([at('Phone', false, 0.501, 20), at('Laptop', true, 0.5, 10)])).toBeNull()
     expect(pickedUpFrom([])).toBeNull()
+  })
+
+  it('says nothing when a laptop’s page shows the phone’s, though it ends further on', () => {
+    const phone = at('Phone', false, 0.47, 20)
+    const laptop = at('Laptop', true, 0.481, 10)
+    phone.progress.cfi = 'epubcfi(/6/4!/4,/10/1:20,/14/1:5)'
+    laptop.progress.cfi = 'epubcfi(/6/4!/4,/8/1:0,/30/1:9)'
+    expect(pickedUpFrom([phone, laptop])).toBeNull()
+    const now = { ...laptop.progress, movedAt: 0, openedAt: 15, savedAt: 10 }
+    expect(readOnElsewhere([phone, laptop], now, new Set())).toBeNull()
+    // The next page on starts exactly where the laptop's ends.
+    phone.progress.cfi = 'epubcfi(/6/4!/4,/30/1:9,/34/1:5)'
+    phone.progress.fraction = 0.486
+    expect(readOnElsewhere([phone, laptop], now, new Set())?.device.name).toBe('Phone')
   })
 
   it('has no way back for a book never read here', () => {
