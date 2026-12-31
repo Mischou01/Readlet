@@ -181,7 +181,8 @@ interface BookViewProps {
   onHighlightClick(cfi: string, rect: DOMRect): void
   /** The pointer moved onto a highlight with a note, or off it (null). */
   onNoteHover(hover: NoteHover | null): void
-  onFootnote(footnote: { element: HTMLElement; rect: DOMRect }): void
+  /** A footnote was opened (its page fills in shortly), or closed again (null). */
+  onFootnote(footnote: { element: HTMLElement; rect: DOMRect } | null): void
   onExternalLink(href: string): void
   onActivity(): void
   /** The pointer moved over the page (reveals the chrome). */
@@ -1326,7 +1327,10 @@ export function BookView(props: BookViewProps) {
     view.addEventListener('link', ((e: CustomEvent<{ a: HTMLAnchorElement; href: string }>) => {
       const { a } = e.detail
       lastLinkRect = toWindowRect(a.getBoundingClientRect(), a.ownerDocument)
-      footnotes.handle(view.book, e)?.catch((err) => console.warn('footnote failed', err))
+      footnotes.handle(view.book, e)?.catch((err) => {
+        console.warn('footnote failed', err)
+        callbacks.current.onFootnote(null)
+      })
       // A footnote shows in a popover; any other link goes there.
       if (!e.defaultPrevented) callbacks.current.onLinkJump()
     }) as EventListener)
@@ -1341,11 +1345,20 @@ export function BookView(props: BookViewProps) {
         ev.preventDefault()
         callbacks.current.onExternalLink(ev.detail.a.href)
       }) as EventListener)
+      // A link in the note (back to the text, say) goes there in the book, not in the popover.
+      note.addEventListener('link', ((ev: CustomEvent<{ href: string }>) => {
+        ev.preventDefault()
+        callbacks.current.onFootnote(null)
+        callbacks.current.onLinkJump()
+        void view.goTo(ev.detail.href)
+      }) as EventListener)
+      // Its page only loads once it's in the document, and again if it's moved there later. Until
+      // the note is picked out of its chapter ('render'), it doesn't show.
+      note.style.cssText = 'display:block;width:100%;height:100%;visibility:hidden'
+      callbacks.current.onFootnote({ element: note, rect: lastLinkRect })
     }) as EventListener)
     footnotes.addEventListener('render', ((e: CustomEvent<{ view: View }>) => {
-      const note = e.detail.view
-      note.style.cssText = 'display:block;width:100%;height:100%'
-      callbacks.current.onFootnote({ element: note, rect: lastLinkRect })
+      e.detail.view.style.visibility = ''
     }) as EventListener)
 
     host.addEventListener('wheel', onWheel, { passive: true })
