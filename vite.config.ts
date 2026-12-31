@@ -33,6 +33,48 @@ function keepPdfjsUrlsAsIs(): Plugin {
 }
 
 /**
+ * foliate-js's paginator locks out other page turns while a tap or key turns the page, but not
+ * while a finger does, and a tap is also a finger letting go. Two quick taps or swipes at the end of
+ * a chapter each went on to the next one, skipping a chapter. This has fingers respect the lock,
+ * and hold it while they turn to another chapter.
+ */
+function lockSwipesIntoChapters(): Plugin {
+  const paginator = normalizePath(`${foliateDir}/paginator.js`)
+  const direction = 'const dir = page <= 0 ? -1 : page >= pages - 1 ? 1 : null'
+  const edits: [from: string, to: string][] = [
+    ['    scrollBy(dx, dy) {\n', '    scrollBy(dx, dy) {\n        if (this.#locked) return\n'],
+    ['    snap(vx, vy) {\n', '    snap(vx, vy) {\n        if (this.#locked) return\n'],
+    [
+      `        this.#scrollToPage(page, 'snap').then(() => {\n            ${direction}\n`,
+      `        ${direction}\n        if (dir) this.#locked = true\n` +
+        `        this.#scrollToPage(page, 'snap').then(() => {\n`,
+    ],
+    [
+      '                anchor: dir < 0 ? () => 1 : () => 0,\n            })\n        })\n',
+      '                anchor: dir < 0 ? () => 1 : () => 0,\n            })\n' +
+        '        }).finally(() => { if (dir) this.#locked = false })\n',
+    ],
+  ]
+  return {
+    name: 'readlet:lock-swipes-into-chapters',
+    enforce: 'pre',
+    transform(source, id) {
+      if (normalizePath(id.split('?')[0] ?? '') !== paginator) return
+      let code = source.replaceAll('\r\n', '\n')
+      for (const [from, to] of edits) {
+        if (code.split(from).length !== 2) {
+          this.error(
+            'foliate-js/paginator.js has changed; update readlet:lock-swipes-into-chapters',
+          )
+        }
+        code = code.replace(from, () => to)
+      }
+      return { code, map: null }
+    },
+  }
+}
+
+/**
  * foliate-js's PDF adapter loads pdf.js's CSS, CMaps and standard fonts relative to its own module
  * URL. Bundled chunks live in `dist/assets/`, so copy those files next to them. (The worker is
  * bundled from src/reader/pdfWorker.ts instead.)
@@ -61,7 +103,7 @@ function copyPdfjsAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), keepPdfjsUrlsAsIs(), copyPdfjsAssets()],
+  plugins: [react(), keepPdfjsUrlsAsIs(), lockSwipesIntoChapters(), copyPdfjsAssets()],
   resolve: {
     alias: [{ find: /^foliate-js\/(.*)$/, replacement: `${foliateDir}/$1` }],
   },
