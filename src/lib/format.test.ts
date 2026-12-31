@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   dayKey,
   formatAgo,
@@ -32,6 +32,14 @@ describe('format', () => {
     expect(formatAgo(new Date(2026, 9, 12).getTime(), now)).toBe('a week ago')
     expect(formatAgo(new Date(2026, 9, 19).getTime(), now)).toBe('3 days ago')
     expect(dayKey(new Date(2026, 0, 5, 23, 59).getTime())).toBe('2026-01-05')
+  })
+
+  it('counts days across a change of the clocks', () => {
+    vi.stubEnv('TZ', 'Europe/Zurich')
+    const monday = new Date(2026, 2, 30, 12).getTime()
+    expect(new Date(2026, 2, 29).getTimezoneOffset()).not.toBe(new Date(monday).getTimezoneOffset())
+    expect(formatAgo(new Date(2026, 2, 29, 9).getTime(), monday)).toBe('yesterday')
+    vi.unstubAllEnvs()
   })
 
   it('formats series positions', () => {

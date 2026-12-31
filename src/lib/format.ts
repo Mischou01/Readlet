@@ -59,7 +59,7 @@ export function formatDay(ms: number, now = Date.now()): string {
 
 /** "highlighted in March", "highlighted 3 weeks ago" — for resurfaced highlights. */
 export function formatAgo(ms: number, now = Date.now()): string {
-  const days = Math.floor((startOfDay(now) - startOfDay(ms)) / 86_400_000)
+  const days = Math.round((startOfDay(now) - startOfDay(ms)) / 86_400_000)
   if (days <= 0) return 'today'
   if (days === 1) return 'yesterday'
   if (days < 7) return `${days} days ago`
