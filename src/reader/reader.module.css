@@ -901,10 +901,12 @@
    The page keeps clear of the status and navigation bars even while they're hidden, so hiding
    them never reflows the text. */
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) {
   .book {
     top: var(--safe-top);
+    right: var(--safe-right);
     bottom: var(--safe-bottom);
+    left: var(--safe-left);
   }
 
   /* Centred above the reading tools. */
@@ -921,8 +923,8 @@
 
   .toolbar {
     top: calc(8px + var(--safe-top));
-    left: 10px;
-    right: 10px;
+    left: calc(10px + var(--safe-left));
+    right: calc(10px + var(--safe-right));
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 4px;
     height: 56px;
@@ -937,7 +939,7 @@
      status bar it passes under is hidden whenever the ribbon shows. */
   .ribbon {
     top: 0;
-    right: 24px;
+    right: calc(24px + var(--safe-right));
     height: calc(var(--safe-top) + var(--page-margin) - 6px);
   }
 
@@ -950,7 +952,7 @@
 
   .footerText {
     align-items: baseline;
-    padding: 0 20px 10px;
+    padding: 0 calc(20px + var(--safe-right)) 10px calc(20px + var(--safe-left));
     font-size: 12.5px;
   }
 
@@ -1029,5 +1031,14 @@
     max-width: none;
     padding: 14px 16px 6px;
     font-size: 15px;
+  }
+}
+
+/* Held sideways, the page's colour runs on beside the camera cutout. */
+@media (max-height: 500px) {
+  .book {
+    inset: 0;
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    background: var(--fog);
   }
 }

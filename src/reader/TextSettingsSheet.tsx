@@ -207,14 +207,11 @@ export function TextSettingsSheet({
                   checked={reader.scrolled}
                   onChange={(scrolled) => update({ reader: { scrolled } })}
                 />
-                {/* A phone is never wide enough. */}
-                {!phone && (
-                  <Switch
-                    label="Two pages on wide windows"
-                    checked={reader.spread}
-                    onChange={(spread) => update({ reader: { spread } })}
-                  />
-                )}
+                <Switch
+                  label={phone ? 'Two pages when held sideways' : 'Two pages on wide windows'}
+                  checked={reader.spread}
+                  onChange={(spread) => update({ reader: { spread } })}
+                />
                 <Switch
                   label="Slide when turning pages"
                   checked={reader.animatePages}

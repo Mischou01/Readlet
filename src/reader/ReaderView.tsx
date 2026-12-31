@@ -87,6 +87,9 @@ const PHONE_MARGIN = 20
 const PHONE_GAPS = { narrow: '4%', medium: '6%', wide: '9%' } as const
 /** Two-page spreads only when there's room for two comfortable columns. */
 const SPREAD_MIN_WIDTH = 1500
+/** A phone on its side: each page is about as wide as with the phone upright. */
+const PHONE_SPREAD_MIN_WIDTH = 641
+const PHONE_SPREAD_PAGE = 480
 /** The room a side sheet takes up at the right of the window: its width and margin (floating.module.css). */
 const SHEET_SPACE = 398
 const NOTE_PREVIEW_DELAY_MS = 250
@@ -904,7 +907,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   const goTo = (target: string) => {
     markJump()
     void handle.current?.goTo(target)
-    if (windowWidth < 900) setSheet(null)
+    if (phone || windowWidth < 900) setSheet(null)
   }
 
   /** A search result stays marked after the search closes, until the reader turns the page. The
@@ -912,22 +915,28 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   const goToMatch = (cfi: string) => {
     markJump()
     void handle.current?.showMatch(cfi, withAlpha(accent, 0.3)).then((match) => {
-      if (windowWidth < 900 || (match && match.right > windowWidth - SHEET_SPACE)) setSheet(null)
+      if (phone || windowWidth < 900 || (match && match.right > windowWidth - SHEET_SPACE))
+        setSheet(null)
     })
   }
 
+  const spread =
+    readerPrefs.spread && windowWidth >= (phone ? PHONE_SPREAD_MIN_WIDTH : SPREAD_MIN_WIDTH)
   const layout = useMemo<BookLayout>(
     () => ({
       scrolled: readerPrefs.scrolled,
-      maxInlineSize: MARGIN_WIDTHS[readerPrefs.margins],
-      maxColumnCount: readerPrefs.spread && windowWidth >= SPREAD_MIN_WIDTH ? 2 : 1,
+      maxInlineSize:
+        phone && spread && !readerPrefs.scrolled
+          ? PHONE_SPREAD_PAGE
+          : MARGIN_WIDTHS[readerPrefs.margins],
+      maxColumnCount: spread ? 2 : 1,
       // On the desktop, room for the toolbar above the text and the footer below it. Phones hide
       // both while reading, so there the text only keeps a little clear of the screen's edges.
       margin: phone ? PHONE_MARGIN : 96,
       gap: phone ? PHONE_GAPS[readerPrefs.margins] : '6%',
       animated: readerPrefs.animatePages && !matchMedia('(prefers-reduced-motion: reduce)').matches,
     }),
-    [readerPrefs, windowWidth, phone],
+    [readerPrefs, spread, phone],
   )
   const css = useMemo(
     () => readingCss({ theme, prefs: readerPrefs, accent }),
@@ -1093,7 +1102,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
             position: 'absolute',
             zIndex: 10,
             top: 'calc(20px + var(--safe-top))',
-            left: 20,
+            left: 'calc(20px + var(--safe-left))',
           }}
           onClick={() => {
             readAloud.stop()

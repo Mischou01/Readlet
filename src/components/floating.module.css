@@ -170,8 +170,8 @@
 
 /* A popover at the bottom of the screen, above the keyboard and the navigation bar (phones). */
 .docked {
-  left: 12px;
-  right: 12px;
+  left: calc(12px + var(--safe-left));
+  right: calc(12px + var(--safe-right));
   bottom: calc(12px + max(var(--safe-bottom), var(--keyboard-inset)));
   border-radius: 26px;
   background: var(--solid);
@@ -230,15 +230,17 @@
   display: none;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) {
   .sheet {
     top: auto;
     left: 0;
     right: 0;
     bottom: 0;
     width: auto;
-    max-width: none;
     max-height: calc(100% - var(--safe-top) - 48px);
+    /* On a phone held sideways: no wider than it reads well, in the middle. */
+    max-width: 600px;
+    margin: 0 auto;
     padding-bottom: max(var(--safe-bottom), var(--keyboard-inset));
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     border-bottom: none;
@@ -274,5 +276,12 @@
   .menuItem {
     min-height: 46px;
     font-size: 15px;
+  }
+}
+
+/* Held sideways, there's little height: a sheet may take nearly all of it. */
+@media (max-height: 500px) {
+  .sheet {
+    max-height: calc(100% - var(--safe-top) - 8px);
   }
 }

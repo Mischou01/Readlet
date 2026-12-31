@@ -83,6 +83,13 @@
   }
 }
 
+/* A phone held sideways has the width for the sections in the header, and no height for a dock. */
+@media (max-height: 500px) {
+  .header {
+    padding: calc(8px + var(--safe-top)) 14px 4px 18px;
+  }
+}
+
 /* Phones: the sections become a glass dock at the bottom, within reach of a thumb. */
 @media (max-width: 640px) {
   .header {

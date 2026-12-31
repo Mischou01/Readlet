@@ -1,6 +1,7 @@
 .page {
   position: relative;
   height: 100%;
+  padding: 0 var(--safe-right) 0 var(--safe-left);
   overflow: hidden auto;
   background: var(--fog);
 }
@@ -953,7 +954,7 @@
    The hero becomes a compact card (cover beside the title, actions below), the tabs scroll
    sideways, and the grid has three fluid columns. */
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) {
   .main {
     padding: 14px 16px calc(48px + var(--dock-space));
   }
@@ -1203,6 +1204,13 @@
 
   .emptyLibrary .heroActions {
     flex-wrap: wrap;
+  }
+}
+
+/* A phone held sideways has room for more than three covers in a row. */
+@media (max-height: 500px) and (min-width: 641px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
   }
 }
 

@@ -376,7 +376,7 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D19 | No folder watching on Android: the core rescans and diffs other devices' files when the app returns to the foreground | 2026-10-23 |
 | D20 | Android read-aloud uses the system TextToSpeech, one utterance per sentence (it can't report SSML marks); the Rust core splits the SSML, so the UI's read-aloud logic is shared | 2026-10-23 |
 | D21 | A media-playback foreground service runs while read-aloud is open (playing or paused): it keeps the process and WebView alive with the screen off and carries the lock-screen controls | 2026-10-23 |
-| D22 | Layout follows the screen width (≤ 640px is a phone), not the platform; platform checks are only for what the system provides (back gesture, insets, permissions) | 2026-10-23 |
+| D22 | Layout follows the screen size (≤ 640px wide is a phone; see also D41), not the platform; platform checks are only for what the system provides (back gesture, insets, permissions) | 2026-10-23 |
 | D23 | Deleting a book moves the file to the trash on the desktop (the `trash` crate) and deletes it on Android, which has no trash for files; reading data stays, so the book picks up where it was if it comes back. The index forgets it at once so the scan that follows has nothing to announce | User, 2026-10-24 |
 | D24 | Zoom only for page-based books; reflowable books have text size. Zoom is a factor of the fit-page size, applied through foliate's `zoom` attribute on `<foliate-fxl>`, and kept per open book (not saved) | User, 2026-10-24 |
 | D25 | The view lock is offered only while zoomed in: it stops sideways panning and pinching, and keeps the column across page turns | User, 2026-10-24 |
@@ -395,6 +395,8 @@ rules and session accounting; Vitest covers the UI logic. Test books come from S
 | D38 | A day needs 15 minutes of reading to count toward the streak, so opening a book for a moment doesn't. One minute still makes it a reading day in the calendar and averages. Streaks are worked out from the sessions, so this applies to earlier days too | User, 2026-12-28 |
 | D39 | Sentence marks sent to Speech Dispatcher each get an `<s/>` before them: espeak-ng 1.51 drops a mark that follows a full stop and a space, which left the highlight behind | 2026-12-28 |
 | D40 | Picking a theme while reading also sets the app's Appearance: light for Paper and Sepia, dark for Dusk and Night, and back to the system's for Auto, which would otherwise stay on the last one. Changing Appearance in Settings leaves the reading theme alone | User, 2026-12-28 |
+| D41 | A phone held sideways (500px high or less) keeps the phone layout, with two pages side by side, the sections in the header and sheets in the middle. A switch in the text settings goes back to one page | User asked for landscape, 2026-12-31 |
+| D42 | Opening a book at a highlight is a visit: the saved place and the book's status stay as they were until the reader has turned three pages there, and until then there's a way back | 2026-12-31 |
 
 ## 10. Open questions
 

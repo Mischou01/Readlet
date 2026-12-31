@@ -148,6 +148,14 @@
   bottom: calc(28px + var(--safe-bottom));
 }
 
+/* A phone held sideways has little height to spare. */
+@media (max-height: 500px) {
+  .bar {
+    bottom: calc(8px + var(--safe-bottom));
+    height: 64px;
+  }
+}
+
 /* Phones: a card in three rows: the chapter, then the transport, then speed, voice and timer. */
 @media (max-width: 640px) {
   .bar {

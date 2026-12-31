@@ -3,6 +3,7 @@
 .page {
   position: relative;
   height: 100%;
+  padding: 0 var(--safe-right) 0 var(--safe-left);
   overflow: hidden auto;
   background: var(--fog);
 }
@@ -409,7 +410,7 @@
 }
 
 /* Phones: the book filter becomes a row that scrolls sideways, so the highlights come sooner. */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) {
   .main {
     padding: 14px 16px calc(40px + var(--dock-space));
   }

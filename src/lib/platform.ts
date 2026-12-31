@@ -9,8 +9,11 @@ import { api, events, subscribeAll } from './ipc'
 
 export const isAndroid = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent)
 
-/** Phone-sized screens: navigation moves to the bottom and sheets rise from the bottom. */
-export const PHONE_QUERY = '(max-width: 640px)'
+/**
+ * Phone-sized screens, upright or on their side: navigation moves to the bottom and sheets rise
+ * from the bottom. The style sheets use the same query.
+ */
+export const PHONE_QUERY = '(max-width: 640px), (max-height: 500px)'
 /** Touch screens, where nothing can be hovered. */
 export const TOUCH_QUERY = '(hover: none) and (pointer: coarse)'
 

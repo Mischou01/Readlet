@@ -79,6 +79,12 @@
   --bottom-bar: 0px;
 }
 
+@media (max-height: 500px) {
+  :root {
+    --dock-space: var(--safe-bottom);
+  }
+}
+
 @media (max-width: 640px) {
   :root {
     --dock-space: calc(84px + var(--safe-bottom));
