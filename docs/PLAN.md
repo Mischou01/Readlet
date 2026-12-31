@@ -27,6 +27,7 @@ This is the living plan. Update **Status** and the **Decisions log** whenever ei
 | 0.1.3 (2026-12-28) | **done**: reading history and rereads, “Set aside”, suggestions of what to read next, changing highlights and notes from the Highlights page (D34–D36). Checked in Chromium at desktop and phone sizes with the real store behind it; not yet on a phone or in WebKitGTK |
 | 0.1.4 (2026-12-28) | **done**: Contents, Search and Text settings lie over the page; bookmarks, highlights and devices' places are compared by the text rather than the page's end; the app's appearance follows the reading theme (D40). The reader was checked in Chromium with a mocked core; not yet on a phone or in the packaged app |
 | 0.1.5 (2026-12-31) | **done**: a layout for phones held sideways (D41); quick taps no longer skip a chapter; footnotes open; going to a highlight keeps the saved place (D42); pages turned by tap count their words, and jumps no longer count toward reading speed; wide tables fit the page. Checked in Chromium with a mocked core; not yet on a phone or in the packaged app |
+| 0.1.6 (2026-12-31) | **done**: no permanent scrollbar on touch screens; a plain clear button in search fields; “Copied” when copying a highlight in the reader. Checked in Chromium with a mocked core; not yet on a phone or in the packaged app |
 
 Checked in the running app (headless X11 on Linux, WebKitGTK 2.52):
 
