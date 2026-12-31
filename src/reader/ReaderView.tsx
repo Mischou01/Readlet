@@ -96,6 +96,14 @@ const NOTE_PREVIEW_DELAY_MS = 250
 /** How far an arrow key scrolls scrolled text. */
 const ARROW_SCROLL_PX = 80
 
+function copy(text: string) {
+  void copyText(text).then((ok) =>
+    useToasts
+      .getState()
+      .show({ message: ok ? 'Copied' : 'Couldn’t copy', tone: ok ? 'info' : 'error' }),
+  )
+}
+
 interface ReaderViewProps {
   fingerprint: string
   /** Open at this location (a CFI) instead of where the reader left off. */
@@ -1214,11 +1222,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
           onNote={() => setNoteFor({ annotation: null, text: selection.text, cfi: selection.cfi })}
           onDefine={() => setDefinition({ text: selection.text, rect: selection.rect })}
           onCopy={() => {
-            void copyText(selection.text).then((ok) =>
-              useToasts
-                .getState()
-                .show({ message: ok ? 'Copied' : 'Couldn’t copy', tone: ok ? 'info' : 'error' }),
-            )
+            copy(selection.text)
             handle.current?.deselect()
             setSelection(null)
           }}
@@ -1254,7 +1258,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
             setActiveHighlight(null)
           }}
           onCopy={() => {
-            void copyText(activeHighlight.annotation.text)
+            copy(activeHighlight.annotation.text)
             setActiveHighlight(null)
           }}
           onDelete={() => {
