@@ -234,6 +234,11 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   const openingAt = (r: BookRecord) => ({
     location: target ?? r.progress?.cfi ?? null,
     savedAt: r.progress?.updatedAt ?? 0,
+    /** Opened at a chosen passage: where reading left off, to go back to. */
+    left:
+      target && r.progress
+        ? { cfi: r.progress.cfi, fraction: r.progress.fraction, chapter: r.progress.label }
+        : null,
   })
   const [initial, setInitial] = useState(() => (record ? openingAt(record) : undefined))
   if (!initial && record) setInitial(openingAt(record))
@@ -303,6 +308,12 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
   /** The way back after a jump (see markJump), and the page last shown, to tell turns apart. */
   const [jump, setJump] = useState<JumpBack>(NO_JUMP)
   const lastPage = useRef<string | undefined>(undefined)
+  /**
+   * The look at the passage the book was opened at. Until the reader settles there, it isn't reading
+   * on: where they left off stays saved, and the book's status stays as it is.
+   */
+  const visit = useRef<JumpBack | null>(null)
+  const leftAt = useLatest(initial?.left ?? null)
 
   const recordRef = useLatest(record)
   const statusChecked = useRef(false)
@@ -326,9 +337,15 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
         (reason === 'page' || reason === 'snap' || reason === 'scroll') &&
         loc.cfi !== lastPage.current
       lastPage.current = loc.cfi
+      if (!visit.current) {
+        visit.current = jumped(NO_JUMP, leftAt.current)
+        setJump(visit.current)
+      }
+      visit.current = relocated(visit.current, loc.cfi, turned)
+      const visiting = visit.current.origin !== null
       setJump((state) => relocated(state, loc.cfi, turned))
       const label = chapterLabel(tocRef.current, loc.tocItem)
-      if (loc.cfi && moved) {
+      if (loc.cfi && moved && !visiting) {
         pendingProgress.current = { cfi: loc.cfi, fraction: loc.fraction, label }
         lastProgress.current = pendingProgress.current
         saveProgressSoon()
@@ -337,16 +354,20 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
       session.relocated(loc.fraction, loc.range?.toString() ?? '', bookBytes)
       if (loc.time && loc.section) {
         const bytesLeftInBook = loc.time.total * FOLIATE_BYTES_PER_MINUTE
-        savePosition(fingerprint, {
-          label,
-          section: loc.section.current,
-          sections: loc.section.total,
-          bytesLeftInSection: loc.time.section * FOLIATE_BYTES_PER_MINUTE,
-          bytesLeftInBook,
-          pace: paceRelocated(bytesLeftInBook),
-          updatedAt: Date.now(),
-        })
+        const pace = paceRelocated(bytesLeftInBook)
+        if (!visiting) {
+          savePosition(fingerprint, {
+            label,
+            section: loc.section.current,
+            sections: loc.section.total,
+            bytesLeftInSection: loc.time.section * FOLIATE_BYTES_PER_MINUTE,
+            bytesLeftInBook,
+            pace,
+            updatedAt: Date.now(),
+          })
+        }
       }
+      if (visiting) return
       // Status follows reading: opening a book starts it, reaching the end finishes it.
       const current = recordRef.current
       const status = statusOf(current)
@@ -385,7 +406,7 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
           )
       }
     },
-    [fingerprint, saveProgressSoon, session, paceRelocated, recordRef, startReread],
+    [fingerprint, saveProgressSoon, session, paceRelocated, recordRef, leftAt, startReread],
   )
 
   const locationRef = useLatest(location)
@@ -833,7 +854,8 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
             setReadingAloud(false)
           } else if (isBackGesture(e)) {
             // Like a browser's back: first to where the reader jumped from, then to the library.
-            if (back) goBack()
+            // (A book opened at a passage was come to from outside, so it goes back there.)
+            if (back && !visit.current?.origin) goBack()
             else navigate({ name: 'library' })
           } else {
             setChromeVisible((v) => !v)
