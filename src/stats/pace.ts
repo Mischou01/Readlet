@@ -9,6 +9,8 @@ export interface BookPace {
   ms: number
 }
 
+/** A move larger than this is a jump (contents, search, the slider), not a page turn. */
+export const MAX_PAGE_BYTES = 12_000
 /** The personal pace counts as this many minutes of reading, so a few pages can't swing it. */
 const PRIOR_MINUTES = 8
 /** Evidence is kept to about this much reading, so the estimate follows the reader's current pace. */

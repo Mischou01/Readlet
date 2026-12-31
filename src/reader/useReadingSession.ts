@@ -7,6 +7,7 @@ import { countWords } from '../lib/text'
 import type { Session } from '../lib/types'
 import { usePreferences } from '../state/preferences'
 import { useStats } from '../state/stats'
+import { MAX_PAGE_BYTES } from '../stats/pace'
 import { MIN_SESSION_MS, SessionTracker, updatedReadingSpeed } from '../stats/sessionTracker'
 
 const TICK_MS = 5_000
@@ -32,16 +33,17 @@ export function useReadingSession(
 ): ReadingSession {
   const tracker = useRef<SessionTracker | null>(null)
   const lastFraction = useRef(startFraction)
-  const bookBytes = useRef(0)
+  /** Book text gone through a page at a time this session, leaving out jumps. */
+  const bytesRead = useRef(0)
 
   const record = useCallback(async (session: Session | null) => {
+    const bytes = bytesRead.current
+    bytesRead.current = 0
     if (!session) return
     useStats.getState().putSession(session)
-    if (bookBytes.current > 0) {
-      const prefs = usePreferences.getState()
-      const speed = updatedReadingSpeed(prefs.prefs.bytesPerMinute, session, bookBytes.current)
-      if (speed !== prefs.prefs.bytesPerMinute) prefs.update({ bytesPerMinute: speed })
-    }
+    const prefs = usePreferences.getState()
+    const speed = updatedReadingSpeed(prefs.prefs.bytesPerMinute, session, bytes)
+    if (speed !== prefs.prefs.bytesPerMinute) prefs.update({ bytesPerMinute: speed })
     try {
       await api.finishSession(session)
     } catch (e) {
@@ -74,8 +76,9 @@ export function useReadingSession(
   }, [listening])
 
   const activity = useCallback(() => tracker.current?.activity(Date.now()), [])
-  const relocated = useCallback((fraction: number, visibleText: string, bytes: number) => {
-    bookBytes.current = bytes
+  const relocated = useCallback((fraction: number, visibleText: string, bookBytes: number) => {
+    const bytes = (fraction - lastFraction.current) * bookBytes
+    if (Math.abs(bytes) <= MAX_PAGE_BYTES) bytesRead.current += bytes
     const forward = fraction > lastFraction.current
     lastFraction.current = fraction
     tracker.current?.relocated(Date.now(), fraction, countWords(visibleText), forward)

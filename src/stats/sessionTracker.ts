@@ -62,6 +62,13 @@ export class SessionTracker {
 
   /** A new page (or position) is showing. `forward` says whether the reader moved ahead. */
   relocated(at: number, fraction: number, pageWords: number, forward: boolean) {
+    // The same page again (laid out anew, or settling under a tap that's about to turn it) has been
+    // up since it was first shown.
+    if (this.page && fraction === this.fraction) {
+      this.page.words = pageWords
+      this.activity(at)
+      return
+    }
     if (forward && this.session && this.page) {
       const shown = at - this.page.shownAt
       if (shown >= MIN_PAGE_MS && shown <= MAX_PAGE_MS) this.session.words += this.page.words
@@ -110,12 +117,16 @@ export class SessionTracker {
 
 /**
  * Updates the personal reading speed (bytes of book text a minute, the unit foliate-js uses for
- * "time left") from a finished session. Short or odd sessions leave it unchanged.
+ * "time left") from a finished session in which `bytesRead` went by, page by page. Short or odd
+ * sessions leave it unchanged.
  */
-export function updatedReadingSpeed(previous: number, session: Session, bookBytes: number): number {
+export function updatedReadingSpeed(
+  previous: number,
+  session: Pick<Session, 'activeMs'>,
+  bytesRead: number,
+): number {
   const minutes = session.activeMs / 60_000
-  const bytes = (session.endFraction - session.startFraction) * bookBytes
-  if (minutes < 5 || bytes <= 0) return previous
-  const speed = Math.min(10_000, Math.max(300, bytes / minutes))
+  if (minutes < 5 || bytesRead <= 0) return previous
+  const speed = Math.min(10_000, Math.max(300, bytesRead / minutes))
   return Math.round(previous * 0.7 + speed * 0.3)
 }

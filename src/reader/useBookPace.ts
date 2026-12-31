@@ -5,10 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatest } from '../lib/hooks'
 import { readPosition } from '../state/positions'
 import { usePreferences } from '../state/preferences'
-import { addPage, paceFor, type BookPace } from '../stats/pace'
-
-/** A forward move larger than this is a jump (contents, search, the slider), not a page turn. */
-const MAX_PAGE_BYTES = 12_000
+import { addPage, MAX_PAGE_BYTES, paceFor, type BookPace } from '../stats/pace'
 
 export interface BookPaceState {
   /** Bytes a minute to estimate time left with. */
