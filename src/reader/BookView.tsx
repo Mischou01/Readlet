@@ -594,6 +594,10 @@ export function BookView(props: BookViewProps) {
   const pageIndex = useRef(new WeakMap<Document, number>())
   /** The places a search has found, to outline them again on a page that's drawn again. */
   const matches = useRef<string[]>([])
+  /** The search under way, or the last one. */
+  const searching = useRef(Promise.resolve())
+  /** Counts searches, started and stopped: one goes on only while it's the latest. */
+  const searchRun = useRef(0)
   /** The search match gone to, while it's marked. */
   const found = useRef<{ cfi: string; range: Range | null; color: string } | null>(null)
   /** The section `placeOf` last read: a book's highlights are looked up in order, many to one. */
@@ -789,30 +793,39 @@ export function BookView(props: BookViewProps) {
         const view = viewRef.current
         clearFound()
         matches.current = []
-        let stopped = false
+        const run = ++searchRun.current
+        const stopped = () => searchRun.current !== run
         if (view) {
-          void (async () => {
+          // One at a time: a stopped search still outlines the matches of the section it was in,
+          // and has to take them off before the next one adds its own.
+          searching.current = searching.current.then(async () => {
+            if (stopped()) return
             for await (const result of view.search({ query, drawOptions: { color } })) {
-              if (stopped) break
+              if (stopped()) break
               // Name result groups the way the toolbar names chapters ("Book I · Chapter IV").
               const first = typeof result === 'object' && 'subitems' in result && result.subitems[0]
               if (first) {
                 matches.current.push(...result.subitems.map((m) => m.cfi))
                 const item = await view.getTOCItemOf(first.cfi)
-                if (stopped) break
+                if (stopped()) break
                 onResult({
                   ...result,
                   label: chapterLabel(view.book.toc ?? [], item) ?? result.label,
                 })
               } else onResult(result)
             }
-          })().catch((e) => console.warn('search failed', e))
+            if (stopped()) view.clearSearch()
+          })
+          searching.current = searching.current.catch((e) => console.warn('search failed', e))
         }
         return () => {
-          stopped = true
+          if (!stopped()) searchRun.current++
         }
       },
       clearSearch: () => {
+        // The search sheet stops its search only once it has slid away; by then it could have
+        // finished, and outlined its matches after they were cleared here.
+        searchRun.current++
         matches.current = []
         viewRef.current?.clearSearch()
       },
