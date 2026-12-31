@@ -111,7 +111,17 @@ p, li, blockquote, dd {
 [align="right"] { text-align: right; }
 [align="center"] { text-align: center; }
 [align="justify"] { text-align: justify; }
+body { overflow-wrap: break-word; }
 pre { white-space: pre-wrap !important; }
+table[data-wide], table[data-wide] * {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+table[data-wide] { width: 100% !important; font-size: 0.8em !important; }
+table[data-wide] :is(td, th, col, colgroup) { width: auto !important; }
+table[data-wide] :is(td, th) { padding: 0.15em 0.25em !important; }
 ::selection { background: ${selected}; }
 html[data-paints-selection] ::selection { background: transparent; }
 ::highlight(selected) { background-color: ${selected}; }

@@ -543,6 +543,34 @@ function paintSelection(doc: Document) {
   page.CSS.highlights.set('selected', new page.Highlight(...ranges))
 }
 
+/**
+ * Marks tables too wide for the page (`data-wide`, see readingStyles.ts), now and after each change
+ * of layout: a table can't be narrower than its longest words, and what sticks out would be printed
+ * over the pages that follow.
+ */
+function fitTables(doc: Document) {
+  const page = doc.defaultView as (Window & typeof globalThis) | null
+  if (!page) return
+  const tables = [...doc.querySelectorAll('table')].filter(
+    (t) => !t.parentElement?.closest('table'),
+  )
+  const observer = new page.ResizeObserver(() => {
+    const room = doc.body.clientWidth
+    for (const table of tables) {
+      table.removeAttribute('data-wide')
+      table.style.removeProperty('zoom')
+      if (table.offsetWidth <= room + 1) continue
+      table.setAttribute('data-wide', '')
+      // Too many columns even with their words broken up.
+      if (table.offsetWidth > room + 1) {
+        table.style.setProperty('zoom', String(room / table.offsetWidth))
+      }
+    }
+  })
+  // The page as well: a table at its narrowest keeps its size when the page gets narrower.
+  if (tables.length > 0) for (const el of [doc.body, ...tables]) observer.observe(el)
+}
+
 /** What tts.js needs to split text into sentences: a language, and no line breaks in the source. */
 function prepareSpeech(doc: Document, view: View) {
   const root = doc.documentElement
@@ -1102,6 +1130,7 @@ export function BookView(props: BookViewProps) {
     const attachToPage = (doc: Document, index: number) => {
       pageIndex.current.set(doc, index)
       textArea = textAreaOf(doc) ?? textArea
+      if (!view.isFixedLayout) fitTables(doc)
       if (overlayPage) {
         // A PDF page's text comes later, and again at each new size: its marks follow it.
         if (doc.querySelector('.textLayer')) {
