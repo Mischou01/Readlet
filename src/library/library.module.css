@@ -913,6 +913,11 @@
   color: var(--haze);
 }
 
+/* The field has its own button to close it. */
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
 .search input {
   flex: 1;
   min-width: 0;
