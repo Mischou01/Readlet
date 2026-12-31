@@ -821,6 +821,8 @@ export function ReaderView({ fingerprint, target, readAloud: startReadingAloud }
         else h.prev()
         break
       case ' ':
+        // On a button reached with the keyboard, it presses the button.
+        if ((e.target as Element | null)?.closest?.('button:focus-visible')) return
         if (e.shiftKey) h.prev()
         else h.next()
         break
